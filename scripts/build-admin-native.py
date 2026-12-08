@@ -57,8 +57,34 @@ def main():
                    'Q.jsxs(Q.Fragment,{children:[Q.jsx($y,{control:o.control,name:"captcha_type",')
     text = replace(text, 'Q.jsx(Lzt,{value:"turnstile",children:e("safe.form.captcha.type.options.turnstile")})',
                    'Q.jsx(Lzt,{value:"turnstile",children:e("safe.form.captcha.type.options.turnstile")}),Q.jsx(Lzt,{value:"cap",children:"Cap（本机自建）"})')
+    text = replace(text, 'uT=e=>RL(`${sT}/user/destroy`,{id:e}),hT=',
+                   'uT=e=>RL(`${sT}/user/destroy`,{id:e}),XBUserBulkDestroyApi=e=>RL(`${sT}/user/destroyBatch`,e),hT=')
+    # Destructive actions only target selected rows. Mount confirmation dialogs
+    # beside, not inside, the dropdown that unmounts when an item is selected.
+    text = replace(text, '[v,b]=H.useState(!1),[y,x]=H.useState(!1),{isPluginEnabled:w}',
+                   '[v,b]=H.useState([]),[y,x]=H.useState(!1),[bulkDeleteIds,setBulkDeleteIds]=H.useState([]),{isPluginEnabled:w}')
+    ban_item = ('Q.jsxs($st,{onClick:()=>b(!0),className:"text-red-600 focus:text-red-600",children:[i("actions.batch_ban"),'
+                'Q.jsx("span",{className:"selected"===c?"ml-2 animate-pulse font-mono text-[10px] opacity-80":"ml-2 font-mono text-[10px] opacity-80",children:u})]})')
+    text = replace(text, 'Q.jsx(Zst,{}),' + ban_item,
+                   'a>0&&Q.jsxs(Q.Fragment,{children:[Q.jsx(Zst,{}),'
+                   + ban_item.replace('onClick:()=>b(!0)', 'onSelect:()=>b(l)')
+                   + ',Q.jsx($st,{onSelect:()=>setBulkDeleteIds(l),className:"text-red-600 focus:text-red-600",children:"批量删除账号"})]})')
+    text = replace(text, 'Q.jsx(l8t,{open:f,onOpenChange:_,table:e}),Q.jsx(lYt,',
+                   'Q.jsx(l8t,{open:f,onOpenChange:_,table:e}),'
+                   'Q.jsx(XBUserBulkDeleteDialog,{userIds:bulkDeleteIds,onClose:()=>setBulkDeleteIds([]),table:e,refetch:t}),Q.jsx(lYt,')
+    text = replace(text, 'open:v,onOpenChange:b,children:Q.jsxs(hYt',
+                   'open:v.length>0,onOpenChange:e=>{if(!e&&!y)b([])},children:Q.jsxs(hYt')
+    text = replace(text, '"selected"===c?i("actions.confirm_ban.selected_description",`将对选中的 ${a} 个用户执行封禁`):i(s?"actions.confirm_ban.filtered_description":"actions.confirm_ban.all_description")',
+                   'i("actions.confirm_ban.selected_description",{count:v.length,defaultValue:`将对选中的 ${v.length} 个用户执行封禁`})')
+    text = replace(text, 'try{x(!0),await pT("selected"===c?{scope:c,user_ids:l}:"filtered"===c?{scope:c,filter:e.getState().columnFilters,sort:e.getState().sorting[0]?.id,sort_type:e.getState().sorting[0]?.desc?"DESC":"ASC"}:{scope:c})',
+                   'if(y||!v.length)return;try{x(!0),await pT({scope:"selected",user_ids:v})')
+    text = replace(text, 'finally{x(!1),b(!1)}', 'finally{x(!1),b([])}')
     text = replace(text, '"recaptcha"===o.watch("captcha_type")&&Q.jsxs(Q.Fragment,',
                    '"cap"===o.watch("captcha_type")&&Q.jsx(XBCapSettings,{configuration:a?.data?.safe}),"recaptcha"===o.watch("captcha_type")&&Q.jsxs(Q.Fragment,')
+    # Add the report action only in this plugin's existing configuration dialog.
+    text = replace(text, 'l&&Q.jsx(IYt,{form:d,config:l,namePrefix:"config"})',
+                   'l&&Q.jsxs(Q.Fragment,{children:[Q.jsx(IYt,{form:d,config:l,namePrefix:"config"}),'
+                   '"wecom_daily_revenue"===e&&Q.jsx(XBWecomRevenueTest,{saving:o,webhookChanged:!!d.watch("config.webhook_secret")})]})')
     # Append into the same ES module: the original root, router, auth and
     # design-system bindings are reused by the editable source component.
     text += '\n' + (ROOT / 'resources/js/admin-v2bx.js').read_text(encoding='utf-8').rstrip() + '\n'

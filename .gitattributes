@@ -3,3 +3,11 @@
 *.scss linguist-vendored
 *.js linguist-vendored
 CHANGELOG.md export-ignore
+
+# Native UI rebuilds verify the original and generated assets byte-for-byte.
+/public/assets/admin/assets/index-CEIYH7i8.js text eol=lf
+/public/assets/admin/assets/index-v2bx-native.js text eol=lf
+/public/assets/admin/manifest.json text eol=lf
+/public/assets/admin/native-build.json text eol=lf
+/theme/Xboard/assets/umi.js text eol=lf
+/theme/Xboard/assets/umi-native.js text eol=lf

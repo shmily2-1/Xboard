@@ -1,0 +1,26 @@
+{
+    "name": "每日营业额 · 企业微信推送",
+    "code": "wecom_daily_revenue",
+    "version": "1.0.0",
+    "type": "feature",
+    "description": "每天北京时间推送昨天的订单支付汇总。",
+    "author": "DoroCloud",
+    "config": {
+        "webhook_secret": {
+            "type": "string",
+            "write_only": true,
+            "default": "",
+            "label": "企业微信机器人 Webhook",
+            "placeholder": "粘贴企业微信机器人的完整 Webhook 地址",
+            "description": "地址加密保存，不回显。修改地址时粘贴新地址；留空保留原地址。",
+            "rules": ["regex:~\\Ahttps://qyapi\\.weixin\\.qq\\.com/cgi-bin/webhook/send\\?key=[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\z~"]
+        },
+        "send_time": {
+            "type": "string",
+            "default": "09:00",
+            "label": "每日推送时间（北京时间）",
+            "description": "24 小时格式 HH:mm；只推送昨天 00:00 至今天 00:00 前的数据。",
+            "rules": ["required", "date_format:H:i"]
+        }
+    }
+}

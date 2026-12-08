@@ -1,2 +1,11 @@
 *
 !.gitignore
+
+# Track only the files shipped for the bundled WeCom plugin.
+!/WecomDailyRevenue/
+!/WecomDailyRevenue/config.json
+!/WecomDailyRevenue/DailyRevenue.php
+!/WecomDailyRevenue/Plugin.php
+!/WecomDailyRevenue/README.md
+!/WecomDailyRevenue/Commands/
+!/WecomDailyRevenue/Commands/WecomRevenue.php

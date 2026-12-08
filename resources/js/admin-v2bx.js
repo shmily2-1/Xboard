@@ -326,3 +326,75 @@ function XBMachineServices({machineId, open}) {
 }
 
 XBInstallProtocols();
+
+function XBWecomRevenueTest({saving, webhookChanged}) {
+  const [busy, setBusy] = H.useState(false);
+  const [feedback, setFeedback] = H.useState("");
+  const inFlight = H.useRef(false);
+  async function send() {
+    if (inFlight.current || saving || webhookChanged) return;
+    inFlight.current = true;
+    setBusy(true);
+    setFeedback("");
+    try {
+      const response = await RL(OL() + "/plugin/wecom-revenue/test", {});
+      const data = response?.data || response;
+      setFeedback(`已发送 ${data.date} 的测试日报。`);
+    } catch (error) {
+      setFeedback(error.response?.data?.message || "测试推送失败，请查看应用日志。");
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+  return XBCreate("section", {className: "space-y-2 rounded-md border p-3", "data-native-wecom-revenue-test": true},
+    XBCreate("p", {className: "text-sm text-muted-foreground"}, webhookChanged
+      ? "Webhook 已修改，请先保存配置后再测试。"
+      : "使用已保存的 Webhook 发送昨天的实际营业额，消息标记为「测试」，不影响正式推送。"),
+    XBButton(busy ? "推送中…" : "测试推送", send, {disabled: busy || saving || webhookChanged}),
+    feedback && XBCreate("p", {role: "status", className: "text-sm"}, feedback));
+}
+
+
+function XBUserBulkDeleteDialog({userIds, onClose, table, refetch}) {
+  const [busy, setBusy] = H.useState(false);
+  const inFlight = H.useRef(false);
+  const count = userIds.length;
+
+  async function destroy() {
+    if (!count || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      let response;
+      try {
+        response = await XBUserBulkDestroyApi({scope: "selected", user_ids: userIds});
+      } catch (error) {
+        gE.error(error.response?.data?.message || "批量删除失败，请稍后重试");
+        return;
+      }
+
+      const result = response?.data || response;
+      gE.success(`已删除 ${result?.deleted ?? 0} 个账号，管理员账号不会被批量删除`);
+      table.resetRowSelection(true);
+      onClose();
+      try {
+        await refetch({throwOnError: true});
+      } catch {
+        gE.error("账号已删除，但刷新用户列表失败，请手动刷新。");
+      }
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  }
+
+  return XBCreate(lYt, {open: count > 0, onOpenChange: open => {
+    if (!open && !inFlight.current) onClose();
+  }}, XBCreate(hYt, null,
+    XBCreate(gYt, null, XBCreate(mYt, null, "批量删除账号"),
+      XBCreate(fYt, null, `将永久删除选中的 ${count} 个账号及其关联数据，此操作不可恢复。管理员账号将被跳过。`)),
+    XBCreate(pYt, null,
+      XBCreate(vYt, {disabled: busy}, "取消"),
+      XBButton(busy ? "删除中…" : "确认删除", destroy, {variant: "destructive", disabled: busy || !count}))));
+}

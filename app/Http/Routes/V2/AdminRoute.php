@@ -144,6 +144,7 @@ class AdminRoute
                 $router->post('/resetSecret', [UserController::class, 'resetSecret']);
                 $router->post('/setInviteUser', [UserController::class, 'setInviteUser']);
                 $router->post('/destroy', [UserController::class, 'destroy']);
+                $router->post('/destroyBatch', [UserController::class, 'destroyBatch']);
             });
 
             // Stat
@@ -290,6 +291,7 @@ class AdminRoute
                 $router->get('config', [\App\Http\Controllers\V2\Admin\PluginController::class, 'getConfig']);
                 $router->post('config', [\App\Http\Controllers\V2\Admin\PluginController::class, 'updateConfig']);
                 $router->post('upgrade', [\App\Http\Controllers\V2\Admin\PluginController::class, 'upgrade']);
+                $router->post('wecom-revenue/test', [\App\Http\Controllers\V2\Admin\WecomRevenueController::class, 'sendTest']);
             });
 
             // 流量重置管理

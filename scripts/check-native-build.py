@@ -35,6 +35,14 @@ def main():
         assert bundle.count('value:"cap",children:"Cap（本机自建）"') == 1, 'Cap provider missing or duplicated'
         assert bundle.count('Q.jsx(XBCapSettings,{configuration:a?.data?.safe})') == 1, 'Cap settings panel missing or duplicated'
         assert 'o.watch("captcha_enable")&&Q.jsxs(Q.Fragment,{children:[Q.jsx($y,{control:o.control,name:"captcha_type",' not in bundle, 'CAPTCHA provider must remain configurable while disabled'
+        assert bundle.count('"wecom_daily_revenue"===e&&Q.jsx(XBWecomRevenueTest,') == 1, 'WeCom test action missing or duplicated'
+        assert bundle.count('Q.jsx(XBUserBulkDeleteDialog,{userIds:bulkDeleteIds') == 1, 'Bulk delete dialog missing or duplicated'
+        assert 'a>0&&Q.jsxs(Q.Fragment,{children:[Q.jsx(Zst,{}),Q.jsxs($st,{onSelect:()=>b(l)' in bundle, 'Bulk actions must use the selected-row count'
+        assert 'Q.jsx($st,{onSelect:()=>setBulkDeleteIds(l)' in bundle, 'Bulk delete must snapshot selected IDs'
+        assert 'await pT({scope:"selected",user_ids:v})' in bundle, 'Batch ban must submit only selected IDs'
+        delete_dialog = bundle.split('function XBUserBulkDeleteDialog(', 1)[1]
+        assert 'XBUserBulkDestroyApi({scope: "selected", user_ids: userIds})' in delete_dialog, 'Bulk deletion must submit only selected IDs'
+        assert 'await refetch(' in delete_dialog and 'window.location' not in delete_dialog, 'Bulk deletion must refresh the list without reloading the admin'
         assert '/v2bx" style=' not in (ROOT / 'resources/views/admin.blade.php').read_text()
         assert 'href="/connections"' not in (ROOT / 'theme/Xboard/dashboard.blade.php').read_text()
         print('Native admin and user assets reproduce exactly; no separate application entry points.')

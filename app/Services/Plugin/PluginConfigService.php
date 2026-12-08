@@ -3,7 +3,9 @@
 namespace App\Services\Plugin;
 
 use App\Models\Plugin;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\File;
+use Illuminate\Support\Facades\Validator;
 
 class PluginConfigService
 {
@@ -30,12 +32,14 @@ class PluginConfigService
 
         $result = [];
         foreach ($defaultConfig as $key => $item) {
+            $writeOnly = !empty($item['write_only']);
+            $configured = $writeOnly && !empty($dbConfig[$key]);
             $result[$key] = [
                 'type' => $item['type'],
                 'label' => $item['label'] ?? '',
-                'placeholder' => $item['placeholder'] ?? '',
+                'placeholder' => $configured ? '已配置，留空保留原值' : ($item['placeholder'] ?? ''),
                 'description' => $item['description'] ?? '',
-                'value' => $dbConfig[$key] ?? $item['default'],
+                'value' => $writeOnly ? '' : ($dbConfig[$key] ?? $item['default']),
                 'options' => $item['options'] ?? []
             ];
         }
@@ -57,11 +61,25 @@ class PluginConfigService
             throw new \Exception('插件配置结构不存在');
         }
         $values = [];
-        foreach ($config as $key => $value) {
-            if (!isset($defaultConfig[$key])) {
+        foreach ($defaultConfig as $key => $item) {
+            $writeOnly = !empty($item['write_only']);
+            if ($writeOnly && (!isset($config[$key]) || $config[$key] === '')) {
+                $current ??= $this->getDbConfig($pluginCode);
+                $values[$key] = $current[$key] ?? '';
                 continue;
             }
-            $values[$key] = $value;
+            if (!array_key_exists($key, $config)) {
+                continue;
+            }
+            $value = $config[$key];
+            $rules = $item['rules'] ?? [];
+            if ($writeOnly) {
+                $rules = array_merge(['required', 'string'], $rules);
+            }
+            if ($rules && Validator::make(['value' => $value], ['value' => $rules])->fails()) {
+                throw new \InvalidArgumentException(($item['label'] ?? $key) . '格式不正确');
+            }
+            $values[$key] = $writeOnly ? Crypt::encryptString($value) : $value;
         }
         Plugin::query()
             ->where('code', $pluginCode)

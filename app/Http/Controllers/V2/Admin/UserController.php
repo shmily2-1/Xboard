@@ -679,30 +679,22 @@ class UserController extends Controller
         return $this->success(true);
     }
 
+    private function selectedUserIds(Request $request): array
+    {
+        return $request->validate([
+            'scope' => 'required|in:selected',
+            'user_ids' => 'required|array|min:1',
+            'user_ids.*' => 'required|integer|min:1',
+        ], [
+            'scope.*' => '只能对已选中的用户执行批量操作',
+            'user_ids.required' => '请先选择用户',
+        ])['user_ids'];
+    }
+
     public function ban(Request $request)
     {
-        $scopeInfo = $this->resolveScope($request);
-        $scope = $scopeInfo['scope'];
-        $userIds = $scopeInfo['user_ids'];
-
-        if ($scope === 'selected') {
-            if (empty($userIds)) {
-                return $this->fail([422, 'user_ids不能为空']);
-            }
-        }
-
-        $sortType = in_array($request->input('sort_type'), ['ASC', 'DESC']) ? $request->input('sort_type') : 'DESC';
-        $sort = $request->input('sort') ? $request->input('sort') : 'created_at';
-
-        $builder = User::query()->orderBy('id', 'desc');
-
-        if ($scope === 'filtered') {
-            // filtered: keep current semantics
-            $builder->orderBy($sort, $sortType);
-            $this->applyFiltersAndSorts($request, $builder);
-        } elseif ($scope === 'selected') {
-            $builder->whereIn('id', $userIds);
-        } // all: ignore filter/sort
+        $userIds = $this->selectedUserIds($request);
+        $builder = User::query()->whereIn('id', $userIds);
 
         try {
             DB::transaction(function () use ($builder): void {
@@ -721,6 +713,31 @@ class UserController extends Controller
         return $this->success(true);
     }
 
+    /**
+     * Delete a user and the same related records as the single-user action.
+     */
+    private function deleteUser(User $user, Request $request): void
+    {
+        HookManager::call('admin.user.destroy.before', [
+            'user' => $user,
+            'request' => $request,
+        ]);
+
+        $user->orders()->delete();
+        $user->codes()->delete();
+        $user->stat()->delete();
+        $user->tickets()->delete();
+        \Laravel\Sanctum\PersonalAccessToken::where('tokenable_type', $user->getMorphClass())
+            ->where('tokenable_id', $user->id)
+            ->delete();
+        $user->delete();
+
+        HookManager::call('admin.user.destroy.after', [
+            'user' => $user,
+            'request' => $request,
+        ]);
+    }
+
     // Delete user and related data.
     public function destroy(Request $request)
     {
@@ -731,30 +748,47 @@ class UserController extends Controller
             'id.exists' => '用户不存在'
         ]);
         $user = User::find($request->input('id'));
-        HookManager::call('admin.user.destroy.before', [
-            'user' => $user,
-            'request' => $request,
-        ]);
 
         try {
-            DB::beginTransaction();
-            $user->orders()->delete();
-            $user->codes()->delete();
-            $user->stat()->delete();
-            $user->tickets()->delete();
-            $user->delete();
-            DB::commit();
-
-            HookManager::call('admin.user.destroy.after', [
-                'user' => $user,
-                'request' => $request,
-            ]);
-
+            DB::transaction(fn () => $this->deleteUser($user, $request));
             return $this->success(true);
         } catch (\Exception $e) {
-            DB::rollBack();
             Log::error($e);
             return $this->fail([500, '删除失败']);
+        }
+    }
+
+    /**
+     * Delete only explicitly selected non-admin accounts.
+     */
+    public function destroyBatch(Request $request)
+    {
+        $userIds = $this->selectedUserIds($request);
+        $builder = User::query()->where('is_admin', 0)->whereIn('id', $userIds);
+
+        try {
+            $deleted = 0;
+            $builder->reorder()->select('id')->chunkById(200, function ($rows) use (&$deleted, $request): void {
+                DB::transaction(function () use ($rows, &$deleted, $request): void {
+                    $users = User::query()
+                        ->whereIn('id', $rows->pluck('id')->all())
+                        ->where('is_admin', 0)
+                        ->lockForUpdate()
+                        ->get();
+                    foreach ($users as $user) {
+                        $this->deleteUser($user, $request);
+                        $deleted++;
+                    }
+                });
+            });
+
+            return $this->success([
+                'deleted' => $deleted,
+                'scope' => 'selected',
+            ]);
+        } catch (\Exception $e) {
+            Log::error($e);
+            return $this->fail([500, '批量删除失败']);
         }
     }
 }

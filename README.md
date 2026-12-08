@@ -29,6 +29,13 @@
 - Cap 本机自建验证码：浏览器端 WASM 挑战、后端代理、一次性 token 校验和 8090 同源映射。
 - V2bX 节点握手、配置拉取、用户同步、流量/在线状态上报、服务和凭据管理。
 - Windows API-8380、Cap、队列和健康状态守护脚本。
+- 管理端用户管理：只对勾选的账号执行批量封禁或删除；没有勾选时隐藏两项操作。
+- 企业微信日报：按北京时间推送昨日营业额与支付订单数，支持更换机器人、预览和测试推送。
+
+## 新增功能
+
+- [用户批量操作与企业微信日报](docs/ADMIN-BULK-AND-WECOM-REVENUE.md)：操作步骤、统计口径、管理接口和升级验收。
+- [企业微信日报插件说明](plugins/WecomDailyRevenue/README.md)：定时任务、命令行预览和补发。
 
 ## 目录说明
 
@@ -373,7 +380,7 @@ POST /api/v2/server/machine/services/meter
 | server/manage | `GET getNodes`, `GET generateEchKey`; `POST update`, `POST save`, `POST drop`, `POST copy`, `POST sort`, `POST batchDelete`, `POST batchUpdate`, `POST resetTraffic`, `POST batchResetTraffic`, `POST generateNodeKeys`, `POST credentials/rotate` |
 | server/machine | `GET fetch`, `GET getToken`, `GET installCommand`, `GET nodes`, `GET history`, `GET services`; `POST save`, `POST drop`, `POST resetToken`, `POST services/save`, `POST services/action`, `POST services/link`, `POST peers/save`, `POST peers/remove` |
 | order | `ANY fetch`; `POST update`, `POST assign`, `POST paid`, `POST cancel`, `POST detail` |
-| user | `ANY fetch`; `GET getUserInfoById`; `POST update`, `POST generate`, `POST dumpCSV`, `POST sendMail`, `POST ban`, `POST resetSecret`, `POST setInviteUser`, `POST destroy` |
+| user | `ANY fetch`; `GET getUserInfoById`; `POST update`, `POST generate`, `POST dumpCSV`, `POST sendMail`, `POST ban`, `POST resetSecret`, `POST setInviteUser`, `POST destroy`, `POST destroyBatch` |
 | stat | `GET getOverride`, `GET getStats`, `GET getServerLastRank`, `GET getServerYesterdayRank`, `GET getOrder`, `GET getRanking`, `GET getStatRecord`, `GET getTrafficRank`; `ANY getStatUser` |
 | notice | `GET fetch`; `POST save`, `POST update`, `POST drop`, `POST show`, `POST sort` |
 | ticket | `ANY fetch`; `POST reply`, `POST close` |
@@ -383,7 +390,7 @@ POST /api/v2/server/machine/services/meter
 | payment | `GET fetch`, `GET getPaymentMethods`; `POST getPaymentForm`, `POST save`, `POST drop`, `POST show`, `POST sort` |
 | system | `GET getSystemStatus`, `GET getQueueStats`, `GET getQueueWorkload`, `GET getQueueMasters`, `GET getHorizonFailedJobs` |
 | theme | `GET getThemes`; `POST upload`, `POST delete`, `POST saveThemeConfig`, `POST getThemeConfig` |
-| plugin | `GET types`, `GET getPlugins`, `GET config`; `POST upload`, `POST delete`, `POST install`, `POST uninstall`, `POST enable`, `POST disable`, `POST config`, `POST upgrade` |
+| plugin | `GET types`, `GET getPlugins`, `GET config`; `POST upload`, `POST delete`, `POST install`, `POST uninstall`, `POST enable`, `POST disable`, `POST config`, `POST upgrade`, `POST wecom-revenue/test` |
 | traffic-reset | `GET logs`, `GET stats`, `GET user/{userId}/history`; `POST reset-user` |
 
 更新检查接口在当前版本中没有启用，不能把注释代码当作可用 API。
@@ -537,6 +544,8 @@ git status --short
 ```
 
 ## 文档索引
+
+- [用户批量操作与企业微信日报](docs/ADMIN-BULK-AND-WECOM-REVENUE.md)
 
 - [8080 独立 API 说明](windows/API-8080.md)
 - [V2bX 适配说明](docs/V2BX-ADAPTATION.md)
