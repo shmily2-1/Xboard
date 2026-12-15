@@ -48,6 +48,12 @@ DORO业务
 
 Webhook 加密保存且不回显；不要把真实地址提交到 Git。正式推送需要 Laravel 调度器正在运行，并依赖 Redis 防止同日期重复发送；清空 Redis 会移除防重状态。测试推送也使用 Redis 限流。
 
+### 逐单支付通知（插件 1.1.0）
+
+客户在线付款且订单成功开通后，使用同一个企业微信机器人发送支付时间（北京时间）、本单收入及该支付日截至推送时的累计在线实收。通知默认开启，可在插件配置中单独关闭，不影响昨日日报。后台手工确认、纯余额支付、零元及历史订单不会补发。
+
+通知由 Redis 队列 `send_telegram` 异步发送。升级后请确保有 worker 消费该队列，并以 `php artisan queue:restart` 让常驻 worker 加载新版插件。详情及消息示例见[插件说明](../plugins/WecomDailyRevenue/README.md#订单支付通知110)。
+
 ## 升级与验收
 
 - 同时发布后端和 `public/assets/admin/` 中的构建产物。升级后刷新管理端；不要只替换 `resources/js/admin-v2bx.js`。

@@ -1,9 +1,9 @@
 {
     "name": "每日营业额 · 企业微信推送",
     "code": "wecom_daily_revenue",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "type": "feature",
-    "description": "每天北京时间推送昨天的订单支付汇总。",
+    "description": "每天推送昨日营业额，并在客户完成在线支付订单后发送收款通知。",
     "author": "DoroCloud",
     "config": {
         "webhook_secret": {
@@ -14,6 +14,13 @@
             "placeholder": "粘贴企业微信机器人的完整 Webhook 地址",
             "description": "地址加密保存，不回显。修改地址时粘贴新地址；留空保留原地址。",
             "rules": ["regex:~\\Ahttps://qyapi\\.weixin\\.qq\\.com/cgi-bin/webhook/send\\?key=[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\z~"]
+        },
+        "enable_payment_notify": {
+            "type": "boolean",
+            "default": true,
+            "label": "订单支付通知",
+            "description": "每笔有效在线支付订单完成后推送；关闭不影响昨日日报。",
+            "rules": ["boolean"]
         },
         "send_time": {
             "type": "string",

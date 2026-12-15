@@ -9,3 +9,5 @@
 !/WecomDailyRevenue/README.md
 !/WecomDailyRevenue/Commands/
 !/WecomDailyRevenue/Commands/WecomRevenue.php
+!/WecomDailyRevenue/Jobs/
+!/WecomDailyRevenue/Jobs/SendOrderPayment.php

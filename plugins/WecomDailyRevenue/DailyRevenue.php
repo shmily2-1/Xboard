@@ -15,6 +15,7 @@ class DailyRevenue
 {
     public const CODE = 'wecom_daily_revenue';
     public const TIMEZONE = 'Asia/Shanghai';
+    private const ONLINE_PAYMENT = "payment_id > 0 AND total_amount > 0 AND callback_no IS NOT NULL AND callback_no NOT IN ('', 'manual_operation')";
 
     public static function yesterday(): CarbonImmutable
     {
@@ -35,7 +36,7 @@ class DailyRevenue
         // A gateway payment must have a payment method and a real callback reference.
         // Xboard's free checkout has total_amount = 0; the admin action uses manual_operation.
         $manual = "callback_no = 'manual_operation'";
-        $online = "payment_id > 0 AND total_amount > 0 AND callback_no IS NOT NULL AND callback_no NOT IN ('', 'manual_operation')";
+        $online = self::ONLINE_PAYMENT;
         $row = Order::query()
             ->where('paid_at', '>=', $start->timestamp)
             ->where('paid_at', '<', $end->timestamp)
@@ -59,8 +60,7 @@ class DailyRevenue
 
     public function format(array $totals, bool $test = false): string
     {
-        $cents = $totals['online_amount'];
-        $amount = sprintf('%s%d.%02d', $cents < 0 ? '-' : '', abs(intdiv($cents, 100)), abs($cents % 100));
+        $amount = self::formatAmount($totals['online_amount']);
         $title = $test ? '【测试】DORO业务' : 'DORO业务';
 
         return implode("\n", [
@@ -68,6 +68,78 @@ class DailyRevenue
             "昨日营业额：{$amount}元",
             "支付订单数：{$totals['online_count']} 单",
         ]);
+    }
+
+    private static function formatAmount(int $cents): string
+    {
+        return sprintf('%s%d.%02d', $cents < 0 ? '-' : '', abs(intdiv($cents, 100)), abs($cents % 100));
+    }
+
+    public static function acceptsPayment(Order $order): bool
+    {
+        return (int) $order->paid_at > 0
+            && (int) $order->payment_id > 0
+            && (int) $order->total_amount > 0
+            && $order->callback_no !== null
+            && !in_array($order->callback_no, ['', 'manual_operation'], true);
+    }
+
+    public function sendOrder(int $orderId): void
+    {
+        $plugin = Plugin::query()->where('code', self::CODE)->where('is_enabled', true)->first();
+        $settings = json_decode($plugin?->config ?? '{}', true, 512, JSON_THROW_ON_ERROR);
+        if (!$plugin || !($settings['enable_payment_notify'] ?? true) || empty($settings['webhook_secret'])) {
+            return;
+        }
+
+        $order = Order::query()
+            ->whereKey($orderId)
+            ->whereIn('status', [Order::STATUS_COMPLETED, Order::STATUS_DISCOUNTED])
+            ->whereRaw(self::ONLINE_PAYMENT)
+            ->where('paid_at', '>', 0)
+            ->first();
+        if (!$order) {
+            return;
+        }
+
+        $paidAt = CarbonImmutable::createFromTimestamp((int) $order->paid_at, self::TIMEZONE);
+        $cache = Cache::store('redis');
+        $key = 'plugin:wecom-daily-revenue:order:' . hash('sha256', $order->trade_no);
+        $lock = $cache->lock($key . ':lock', 45);
+        if (!$lock->get()) {
+            return;
+        }
+
+        try {
+            // If the worker stops during delivery, avoid sending a possible duplicate.
+            if ($cache->has($key)) {
+                return;
+            }
+            $amount = self::formatAmount((int) $order->total_amount);
+            $current = self::formatAmount($this->summarize($paidAt)['online_amount']);
+            $message = implode("\n", [
+                'DORO业务',
+                '时间：' . $paidAt->format('Y-m-d H:i:s'),
+                "订单收入：{$amount}元",
+                "当前营业额：{$current}元",
+            ]);
+
+            $expires = now()->addDays(90);
+            if (!$cache->put($key, 'sending', $expires)) {
+                throw new \RuntimeException('无法写入订单推送状态');
+            }
+            $status = $this->post('text', $message);
+            if (!$cache->put($key, $status, $expires)) {
+                throw new \RuntimeException('无法写入订单推送结果');
+            }
+            if ($status === 'sent') {
+                Log::info('WeCom order payment delivery', ['order_id' => $orderId, 'status' => $status]);
+            } else {
+                Log::warning('WeCom order payment delivery', ['order_id' => $orderId, 'status' => $status]);
+            }
+        } finally {
+            $lock->release();
+        }
     }
 
     public function sendTest(): array
