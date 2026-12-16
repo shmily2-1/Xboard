@@ -1,0 +1,21 @@
+{
+    "name": "节点掉线 / 恢复 · 企业微信通知",
+    "code": "wecom_node_status",
+    "version": "1.0.0",
+    "type": "feature",
+    "description": "只监控已开启节点。面板判定掉线或恢复持续满 1 分钟后，按节点 ID 通知一次。",
+    "author": "DoroCloud",
+    "config": {
+        "webhook_secret": {
+            "type": "string",
+            "write_only": true,
+            "default": "",
+            "label": "企业微信机器人 Webhook",
+            "placeholder": "粘贴企业微信机器人的完整 Webhook 地址",
+            "description": "地址加密保存，不回显。修改地址时粘贴新地址；留空保留原地址。",
+            "rules": [
+                "regex:~\\Ahttps://qyapi\\.weixin\\.qq\\.com/cgi-bin/webhook/send\\?key=[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}\\z~"
+            ]
+        }
+    }
+}

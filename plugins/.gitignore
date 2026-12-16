@@ -1,7 +1,7 @@
 *
 !.gitignore
 
-# Track only the files shipped for the bundled WeCom plugin.
+# Track only the files shipped for the bundled WeCom plugins.
 !/WecomDailyRevenue/
 !/WecomDailyRevenue/config.json
 !/WecomDailyRevenue/DailyRevenue.php
@@ -11,3 +11,11 @@
 !/WecomDailyRevenue/Commands/WecomRevenue.php
 !/WecomDailyRevenue/Jobs/
 !/WecomDailyRevenue/Jobs/SendOrderPayment.php
+
+!/WecomNodeStatus/
+!/WecomNodeStatus/config.json
+!/WecomNodeStatus/NodeMonitor.php
+!/WecomNodeStatus/Plugin.php
+!/WecomNodeStatus/README.md
+!/WecomNodeStatus/Jobs/
+!/WecomNodeStatus/Jobs/SendNodeStatus.php

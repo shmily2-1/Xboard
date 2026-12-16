@@ -36,6 +36,7 @@
 
 - [用户批量操作与企业微信日报](docs/ADMIN-BULK-AND-WECOM-REVENUE.md)：操作步骤、统计口径、管理接口和升级验收。
 - [企业微信日报插件说明](plugins/WecomDailyRevenue/README.md)：定时任务、逐单支付通知、命令行预览和补发。
+- [节点掉线与恢复通知](plugins/WecomNodeStatus/README.md)：只监控已开启的节点。面板判定掉线或恢复持续满 60 秒后，向独立配置的企业微信机器人发送一次通知，状态不变不重复发送。
 
 ## 目录说明
 
