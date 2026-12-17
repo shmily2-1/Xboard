@@ -36,13 +36,13 @@
 
 | 菜单 | 功能 |
 |---|---|
-| 1 启动 | 检查依赖，启动 3 组队列，退出网站维护模式，执行/检查定时任务 |
+| 1 启动 | 检查依赖，启动 4 组队列，退出网站维护模式，执行/检查定时任务 |
 | 2 停止 | 网站返回 503 维护页，等待当前任务结束，停止本应用后台 |
 | 3 重启 | 先停止，再启动本应用 |
 | 4 检查状态 | 检查 PHP、MySQL、Redis、安装状态、队列心跳与定时任务 |
 | 5 备份 | 创建数据库 SQL、.env 与完整应用 ZIP，并保存 SHA-256 清单 |
 | 6 重建配置缓存 | 重建配置和模板缓存，通知队列重载；不清空整个 Redis |
-| 7 检测全部队列 | 投递不发邮件、不调用外网的测试任务，检查全部 9 个业务队列 |
+| 7 检测全部队列 | 投递不发邮件、不调用外网的测试任务，检查全部 10 个队列 |
 | 8 查看后台日志 | 查看最近的后台管理/队列/定时任务日志 |
 | 9 启用开机自启 | 注册本应用的 Windows 计划任务 |
 | 10 取消开机自启 | 删除本应用计划任务，不停止当前运行实例 |
@@ -60,12 +60,13 @@
 
 - HTTP 由现有 Nginx → 宝塔 PHP-CGI 处理，不运行 Swoole/Octane。
 - Horizon 保留任务元数据/失败任务/统计功能，但不运行它依赖 pcntl/posix 的 Linux 进程管理器。
-- 原生 Windows 后台管理器启动 Laravel queue:work，覆盖 9 个队列：
+- 原生 Windows 后台管理器启动 Laravel queue:work，覆盖 10 个队列：
   - data：traffic_fetch、stat、user_alive_sync；
   - business：default、order_handle；
-  - notification：send_email、send_telegram、send_email_mass、node_sync。
+  - notification：send_email、send_telegram、send_email_mass、node_sync；
+  - cf_deploy：专用 Redis 连接 `cf_deploy` 上的同名队列，只处理 Cloudflare 节点部署。
 - 后台进程每 2 秒检查一次；通过进程 ID + 创建时间 + 站点完整路径避免误杀其他 PHP 程序；通过文件独占锁避免多开。
-- Windows 缺少 pcntl，不能使用 Laravel 的 Unix 信号超时。因此使用工作进程心跳和外部超时检测，实际处理时间上限为任务声明的 timeout + 5 秒宽限，最高 120 秒；Redis 重试保留时间为 180 秒。
+- Windows 缺少 pcntl，不能使用 Laravel 的 Unix 信号超时。因此使用工作进程心跳和外部超时检测，实际处理时间上限为任务声明的 timeout + 5 秒宽限，普通队列最高 120 秒，Redis 重试保留时间为 180 秒。`cf_deploy` 的外部上限为 190 秒，部署任务声明 180 秒，Redis 重试保留时间为 240 秒。
 - 没有声明 timeout 的任务默认 60 秒。大批量导入/第三方插件需要更长时间时，必须同时评估并调整外部上限和 Redis retry_after，不能直接使用 Linux 的 timeout 参数。
 - 队列是至少一次处理模型；工作进程强制终止后可能重试，业务任务仍需要幂等。
 - 每分钟独立启动 schedule:run；Windows 下流量检查改为同步调度。单次调度最长 300 秒，超时记录日志并终止本应用对应子进程。大规模用户数据/第三方插件需重新压测。

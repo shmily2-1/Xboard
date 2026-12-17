@@ -398,3 +398,40 @@ function XBUserBulkDeleteDialog({userIds, onClose, table, refetch}) {
       XBCreate(vYt, {disabled: busy}, "取消"),
       XBButton(busy ? "删除中…" : "确认删除", destroy, {variant: "destructive", disabled: busy || !count}))));
 }
+
+// CF nodes keep the Worker identity even when the client dials a different CDN endpoint.
+function XBCfConnectionEditor({server, close, refetch}) {
+  const [host, setHost] = H.useState(server.host || "");
+  const [saving, setSaving] = H.useState(false);
+  const settings = typeof server.protocol_settings === "string" ? JSON.parse(server.protocol_settings) : server.protocol_settings;
+  const sni = settings?.tls_settings?.server_name;
+  const ws = settings?.network_settings;
+  const disabled = saving || !host.trim() || host.trim() === server.host;
+  async function submit(event) {
+    event.preventDefault();
+    if (disabled) return;
+    setSaving(true);
+    try {
+      const result = await XL({id: server.id, cf_connection_host: host.trim()});
+      if (!result.data) return;
+      gE.success("节点地址已保存，请更新客户端订阅");
+      close();
+      try { await refetch(); } catch { gE.error("节点地址已保存，请刷新列表查看"); }
+    } catch (error) {
+      gE.error(error.response?.data?.message || error.message || "节点地址保存失败");
+    } finally { setSaving(false); }
+  }
+  return XBCreate(ptt, {className: "max-w-xl"},
+    XBCreate(mtt, null, XBCreate(_tt, null, "编辑节点地址"), XBCreate(vtt, null, server.name + " · Cloudflare 托管")),
+    XBCreate("form", {className: "space-y-4", onSubmit: submit},
+      XBCreate(XBField, {label: "节点地址（CDN 连接地址）", value: host, onChange: setHost, disabled: saving,
+        help: "填写域名或 IP，不含协议、端口或路径。保存后仅改变客户端连接地址。"}),
+      XBCreate("div", {className: "rounded-md border bg-muted/20 p-4 space-y-2 text-xs"},
+        XBCreate("p", {className: "font-medium"}, "插件服务配置（只读）"),
+        [["WS Host", ws?.headers?.Host], ["WS 路径", ws?.path], ["服务器名称指示 (SNI)", sni], ["连接端口", server.port]].map(([label, value]) =>
+          XBCreate("div", {key: label, className: "flex justify-between gap-3"}, XBCreate("span", {className: "text-muted-foreground"}, label),
+            XBCreate("code", {className: "break-all"}, value ?? "—")))),
+      XBCreate(ftt, null, sni && XBButton("填入原服务域名", () => setHost(sni), {disabled: saving || host === sni}),
+        XBButton("取消", close, {disabled: saving, variant: "ghost"}),
+        XBCreate(Lf, {type: "submit", size: "sm", disabled}, saving ? "保存中…" : "保存地址"))));
+}

@@ -58,6 +58,15 @@ return [
             'region' => env('AWS_V2BOARD_REGION', 'us-east-1'),
         ],
 
+        // A separate reservation window for the 180s Cloudflare deployment job.
+        'cf_deploy' => [
+            'driver' => 'redis',
+            'connection' => 'default',
+            'queue' => 'cf_deploy',
+            'retry_after' => 240,
+            'block_for' => null,
+        ],
+
         'redis' => [
             'driver' => 'redis',
             'connection' => 'default',

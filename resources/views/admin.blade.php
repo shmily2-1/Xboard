@@ -14,6 +14,26 @@
       secure_path: "{{ $secure_path }}",
     };
   </script>
+  @if(\Illuminate\Support\Facades\Route::has('cf_node_manager.page'))
+    <script>
+      (() => {
+        const page = {{ \Illuminate\Support\Js::from(route('cf_node_manager.page', [], false)) }};
+        const matches = hash => /^#\/plugins\/cf_node_manager\/manager\/?(?:\?.*)?$/.test(hash);
+        const redirect = () => { if (matches(location.hash)) location.replace(page); };
+        // Intercept only this menu link before the SPA handles pushState.
+        document.addEventListener('click', e => {
+          const link = e.target.closest?.('a[href]');
+          if (!link || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey ||
+              link.origin !== location.origin || link.pathname !== location.pathname || !matches(link.hash)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          location.assign(page);
+        }, true);
+        window.addEventListener('hashchange', redirect);
+        redirect();
+      })();
+    </script>
+  @endif
   @php
     $manifestPath = public_path('assets/admin/manifest.json');
     $manifest = file_exists($manifestPath) ? json_decode(file_get_contents($manifestPath), true) : null;

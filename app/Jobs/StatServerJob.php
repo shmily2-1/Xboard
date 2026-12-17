@@ -52,6 +52,12 @@ class StatServerJob implements ShouldQueue
         $recordAt = $this->recordType === 'm'
             ? strtotime(date('Y-m-01'))
             : strtotime(date('Y-m-d'));
+        $this->handleAt($recordAt);
+    }
+
+    // Delayed traffic is attributed to the original accounting day, not the retry date.
+    public function handleAt(int $recordAt): void
+    {
 
         $u = $d = 0;
         foreach ($this->data as $traffic) {

@@ -8,18 +8,18 @@ use Illuminate\Console\Command;
 class WindowsQueueTest extends Command
 {
     protected $signature = 'xboard:windows-test';
-    protected $description = 'Send harmless local test jobs through all nine application queues';
+    protected $description = 'Send harmless local test jobs through all application queues';
 
     public function handle(): int
     {
         $id = bin2hex(random_bytes(12));
-        $queues = ['default','order_handle','traffic_fetch','stat','user_alive_sync','send_email','send_telegram','send_email_mass','node_sync'];
+        $queues = ['default','order_handle','traffic_fetch','stat','user_alive_sync','send_email','send_telegram','send_email_mass','node_sync','cf_deploy'];
         $dir = storage_path('app/windows/probes/' . $id);
         if (!is_dir($dir)) {
             mkdir($dir, 0770, true);
         }
         foreach ($queues as $queue) {
-            WindowsProbeJob::dispatch($id, $queue)->onConnection('redis')->onQueue($queue);
+            WindowsProbeJob::dispatch($id, $queue)->onConnection($queue === 'cf_deploy' ? 'cf_deploy' : 'redis')->onQueue($queue);
         }
         $dir = storage_path('app/windows/probes/' . $id);
         $end = time() + 45;

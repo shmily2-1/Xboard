@@ -18,8 +18,10 @@ class WindowsRuntime
     {
         $state = self::status();
         $workers = $state['workers'] ?? [];
-        return ($state['running'] ?? false) && count($workers) === 3
-            && count(array_filter($workers, fn ($w) => $w['healthy'] ?? false)) === 3;
+        $expected = ['data', 'business', 'notification', 'cf_deploy'];
+        $healthy = array_column(array_filter($workers, fn ($w) => $w['healthy'] ?? false), 'name');
+        return ($state['running'] ?? false) && count($workers) === count($expected)
+            && !array_diff($expected, $healthy);
     }
 
     public static function processes(): int
@@ -53,10 +55,11 @@ class WindowsRuntime
             mkdir($dir, 0770, true);
         }
         $timeout = $job ? (int) ($job->timeout() ?: 60) : 0;
+        $limit = $job && $job->getConnectionName() === 'cf_deploy' ? 190 : 120;
         $data = ['pid' => getmypid(), 'timestamp' => time(), 'state' => $state,
             'started' => $job ? microtime(true) : null,
-            // Always kill before Redis retries the reserved job (180 seconds).
-            'deadline_seconds' => $job ? min(120, max(1, $timeout) + 5) : null];
+            // Leave time before Redis retries a reservation (240s for CF, 180s otherwise).
+            'deadline_seconds' => $job ? min($limit, max(1, $timeout) + 5) : null];
         file_put_contents($dir . '/worker-' . getmypid() . '.json', json_encode($data), LOCK_EX);
     }
 }

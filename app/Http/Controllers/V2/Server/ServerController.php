@@ -39,6 +39,17 @@ class ServerController extends Controller
         ]);
     }
 
+    /** Batch endpoint for CF only. Do not replace online snapshots with period totals. */
+    public function trafficWindow(Request $request): JsonResponse
+    {
+        $node = $request->attributes->get('node_info');
+        $batch = $request->input('batch');
+        $traffic = $request->input('traffic');
+        abort_unless($node && !$request->filled('machine_id') && is_string($batch) && is_array($traffic), 422);
+        \App\Services\CfTrafficWindow::accept($node, $batch, $traffic);
+        return $this->success(['batch' => $batch])->header('X-Traffic-Ack', $batch);
+    }
+
     /**
      * node report api - merge traffic + alive + status + metrics
      */

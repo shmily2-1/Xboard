@@ -12,6 +12,7 @@
 | 8090 用户中心 | `user.dorocloud.net` 的独立 `doro-notes` 前端主题 | `user.dorocloud.net:8090` |
 | 8080 API | 给 8090 前端和其他客户端使用的独立后端 API | `dorocloud.net:8080`，内部转发到 PHP 8.5 |
 | 8380 API/Cap | 受限的客户端 API、Cap 页面和 Cap 静态资源 | 默认仅回环监听 `127.0.0.1:8380` |
+| Cloudflare 节点 | 多账号管理、Worker 部署和按用户汇总流量 | 后台「CF 账号与节点」 |
 | V2bX API | 节点配置、用户、流量上报、在线状态和服务同步 | `/api/v1/server/*`、`/api/v2/server/*` |
 | Cap 验证码 | 本机自建、人机挑战、兑换和服务端一次性校验 | `/api/v1/guest/captcha/*` |
 | Windows 守护 | PHP、队列、API-8380、Cap、备份和健康检查 | `windows/`、批处理和 PowerShell 脚本 |
@@ -34,6 +35,9 @@
 
 ## 新增功能
 
+- [Cloudflare 多账号节点管理](plugins/CfNodeManager/README.md)：为每个账号部署独立 Worker，支持在节点列表修改客户端连接地址，同时保留 WS Host、路径和证书域名。部署走独立的 `cf_deploy` 队列。
+- **按北京时间汇总 CF 流量**：默认每小时的 00、10、20、30、40、50 分切换窗口。短连接关闭时只在 Cloudflare 内保存增量，长连接跨窗口分段计量。各节点按用户合并上下行流量，批次重试不重复扣费。在线心跳独立，不用窗口人数替代在线人数。
+
 - [用户批量操作与企业微信日报](docs/ADMIN-BULK-AND-WECOM-REVENUE.md)：操作步骤、统计口径、管理接口和升级验收。
 - [企业微信日报插件说明](plugins/WecomDailyRevenue/README.md)：定时任务、逐单支付通知、命令行预览和补发。
 - [节点掉线与恢复通知](plugins/WecomNodeStatus/README.md)：只监控已开启的节点。面板判定掉线或恢复持续满 60 秒后，向独立配置的企业微信机器人发送一次通知，状态不变不重复发送。
@@ -47,6 +51,7 @@ database/                    数据库迁移和初始数据
 resources/js/admin-v2bx.js   管理端定制源码
 public/assets/admin/         生成后的管理端资源
 public/assets/cap/           Xboard 主站 Cap 公共资源
+plugins/CfNodeManager/       CF 节点管理、部署任务、Worker 模板及迁移
 routes/                      Web 路由
 app/Http/Routes/V1/          `/api/v1` 路由
 app/Http/Routes/V2/          `/api/v2` 路由
@@ -314,6 +319,7 @@ POST /api/v2/user/server/rotateCredentials
 | --- | --- | --- |
 | GET/POST | `/api/v2/server/handshake` | 节点握手和能力协商 |
 | POST | `/api/v2/server/report` | 节点报告 |
+| POST | `/api/v2/server/cf-traffic` | CF 托管节点的流量汇总、去重与批次回执（`server.v2` 鉴权） |
 | GET | `/api/v2/server/config` | 获取节点配置 |
 | GET | `/api/v2/server/user` | 获取节点用户 |
 | POST | `/api/v2/server/push` | 推送节点数据 |
@@ -322,6 +328,21 @@ POST /api/v2/user/server/rotateCredentials
 | POST | `/api/v2/server/status` | 节点状态 |
 | POST | `/api/v2/server/machine/nodes` | 机器节点同步 |
 | POST | `/api/v2/server/machine/status` | 机器状态同步 |
+
+## Cloudflare 节点管理接口
+
+启用插件后从后台「CF 账号与节点」进入。以下接口均需管理员权限，前缀为 `/api/v2/{secure_path}/plugin/cf_node_manager`。`{secure_path}` 表示实际的后台路径，不要在公开文档中填写生产值。
+
+| 方法 | 相对路径 | 用途 |
+| --- | --- | --- |
+| GET | `/overview`、`/records`、`/logs` | 概览、节点记录、部署日志 |
+| POST | `/save`、`/toggle`、`/delete` | 保存、启停、删除托管节点 |
+| POST | `/redeploy`、`/redeploy-all`、`/sync-token` | 单节点部署、全量部署、同步面板通信密钥 |
+| GET / POST | `/settings` | 读取或修改通信设置 |
+
+**升级顺序**：先更新面板并确认已有 `v2_meter_batch` 表及其唯一键，再安装或启用插件、启动 `cf_deploy` 队列，最后在插件中重新部署 Worker。首次升级会创建 SQLite Durable Object；再次部署复用原绑定。旧版 `/push` 继续兼容未升级的节点。
+
+**计量规则**：默认在整 10 分钟后预留约 5 秒再发送非空批次。每批最多 500 名用户，迟到增量另行补报。面板按窗口起点确定统计日期和倍率，用量显示及超额检查会延迟到结算后。详见[部署、统计及回退说明](plugins/CfNodeManager/README.md)。
 
 ## V2bX 管理、用户和机器接口
 

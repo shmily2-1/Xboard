@@ -15,9 +15,47 @@ use Illuminate\Support\Facades\Log;
 
 class ManageController extends Controller
 {
+    private const CF_MANAGED = [409, 'CF 托管节点请在「CF 账号与节点」中操作'];
+
+    // Both the reserved code and the reverse link must identify the same node.
+    private function cfDomainId(Server $server): ?int
+    {
+        if (!preg_match('/^cf-xb-([1-9][0-9]*)$/D', (string) $server->code, $match)
+            || !DB::getSchemaBuilder()->hasTable('cf_domains')) {
+            return null;
+        }
+        return DB::table('cf_domains')->where('id', $match[1])->where('xboard_server_id', $server->id)->exists()
+            ? (int) $match[1] : null;
+    }
+
+    private function applyCfSwitch(Server $server, array $changes): bool
+    {
+        $id = $this->cfDomainId($server);
+        if ($id === null) {
+            return false;
+        }
+        if (array_key_exists('machine_id', $changes) || !isset($changes['show']) && !isset($changes['enabled'])
+            || (isset($changes['show'], $changes['enabled']) && (bool) $changes['show'] !== (bool) $changes['enabled'])
+            || !class_exists(\Plugin\CfNodeManager\Services\NodeManager::class)
+            || !DB::table('v2_plugins')->where('code', 'cf_node_manager')->where('is_enabled', true)->exists()) {
+            throw new ApiException(self::CF_MANAGED[1], 409);
+        }
+        app(\Plugin\CfNodeManager\Services\NodeManager::class)->toggle(
+            $id, (bool) ($changes['show'] ?? $changes['enabled']), (int) $server->id
+        );
+        return true;
+    }
+
     public function getNodes(Request $request)
     {
-        $servers = ServerService::getAllServers()->map(function ($item) {
+        $servers = ServerService::getAllServers();
+        $bindings = $servers->contains(fn ($node) => str_starts_with((string) $node->code, 'cf-xb-'))
+            && DB::getSchemaBuilder()->hasTable('cf_domains')
+            ? DB::table('cf_domains')->whereNotNull('xboard_server_id')->pluck('id', 'xboard_server_id') : collect();
+        $servers = $servers->map(function ($item) use ($bindings) {
+            if ($bindings->has($item->id) && $item->code === 'cf-xb-' . $bindings->get($item->id)) {
+                $item['cf_managed'] = true;
+            }
             $item['groups'] = ServerGroup::whereIn('id', $item['group_ids'] ?? [])->get(['name', 'id']);
             $item['parent'] = $item->parent;
             return $item;
@@ -50,6 +88,28 @@ class ManageController extends Controller
         return $this->success(true);
     }
 
+    private function saveCfHost(int $domainId, Server $server, mixed $host)
+    {
+        if (!class_exists(\Plugin\CfNodeManager\Services\XboardNodeManager::class)
+            || !DB::table('v2_plugins')->where('code', 'cf_node_manager')->where('is_enabled', true)->exists()) {
+            return $this->fail([409, '请先启用 Cloudflare 多账号节点管理插件']);
+        }
+        if (!is_string($host)) {
+            return $this->fail([422, '节点地址必须是域名或 IP 地址']);
+        }
+        try {
+            // The native form submits the entire server. Only its dial address is editable here.
+            app(\Plugin\CfNodeManager\Services\XboardNodeManager::class)->setConnectionHost(
+                $domainId, (int) $server->id, $host
+            );
+            return $this->success(true);
+        } catch (\InvalidArgumentException $e) {
+            return $this->fail([422, $e->getMessage()]);
+        } catch (\DomainException $e) {
+            return $this->fail([409, $e->getMessage()]);
+        }
+    }
+
     public function save(ServerSave $request)
     {
         $params = $request->validated();
@@ -57,6 +117,10 @@ class ManageController extends Controller
             $server = Server::find($request->input('id'));
             if (!$server) {
                 return $this->fail([400202, '服务器不存在']);
+            }
+            $domainId = $this->cfDomainId($server);
+            if ($domainId !== null) {
+                return $this->saveCfHost($domainId, $server, $params['host']);
             }
             try {
                 $server->update($params);
@@ -90,6 +154,16 @@ class ManageController extends Controller
             return $this->fail([400202, '服务器不存在']);
         }
 
+        if ($request->has('cf_connection_host')) {
+            $domainId = $this->cfDomainId($server);
+            if ($domainId === null) {
+                return $this->fail([409, '节点关联已变更，请刷新列表']);
+            }
+            return $this->saveCfHost($domainId, $server, $request->input('cf_connection_host'));
+        }
+        if ($this->applyCfSwitch($server, $params)) {
+            return $this->success(true);
+        }
         if (array_key_exists('show', $params)) {
             $server->show = (int) $params['show'];
         }
@@ -121,6 +195,9 @@ class ManageController extends Controller
         if (!$server) {
             return $this->fail([400202, '服务器不存在']);
         }
+        if ($this->cfDomainId($server) !== null) {
+            return $this->fail(self::CF_MANAGED);
+        }
         if ($server->delete() === false) {
             return $this->fail([500, '删除失败']);
         }
@@ -146,6 +223,10 @@ class ManageController extends Controller
         }
 
         try {
+            $candidates = Server::whereIn('id', $ids)->where('code', 'like', 'cf-xb-%')->get(['id', 'code']);
+            if ($candidates->contains(fn (Server $server) => $this->cfDomainId($server) !== null)) {
+                return $this->fail(self::CF_MANAGED);
+            }
             $deleted = Server::whereIn('id', $ids)->delete();
             if ($deleted === false) {
                 return $this->fail([500, '批量删除失败']);
@@ -255,10 +336,14 @@ class ManageController extends Controller
             DB::transaction(function () use ($servers, $update) {
                 /** @var Server $server */
                 foreach ($servers as $server) {
-                    $server->update($update);
+                    if (!$this->applyCfSwitch($server, $update)) {
+                        $server->update($update);
+                    }
                 }
             });
             return $this->success(true);
+        } catch (ApiException $e) {
+            return $this->fail([$e->getCode(), $e->getMessage()]);
         } catch (\Exception $e) {
             Log::error($e);
             return $this->fail([500, '批量更新失败']);
@@ -277,6 +362,9 @@ class ManageController extends Controller
             return $this->fail([400202, '服务器不存在']);
         }
 
+        if ($this->cfDomainId($server) !== null) {
+            return $this->fail(self::CF_MANAGED);
+        }
         $copiedServer = $server->replicate();
         $copiedServer->show = 0;
         $copiedServer->code = null;

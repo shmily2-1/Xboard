@@ -415,6 +415,10 @@ class PluginManager
      */
     public function uninstall(string $pluginCode): bool
     {
+        $plugin = $this->loadPlugin($pluginCode);
+        if ($plugin && is_callable([$plugin, 'beforeUninstall'])) {
+            $plugin->beforeUninstall();
+        }
         $this->disable($pluginCode);
         $this->runMigrationsRollback($pluginCode);
         Plugin::query()->where('code', $pluginCode)->delete();

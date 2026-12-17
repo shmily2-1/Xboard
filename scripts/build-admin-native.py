@@ -51,6 +51,9 @@ def main():
                    'if(!l)return void gE.error(e("form.type.select_error"));if(Object.keys(x.formState.errors).length||!await x.trigger())return;const t=x.getValues()')
     text = replace(text, 'Q.jsx(R3t,{machineId:e.id,open:t,t:i})',
                    'Q.jsx(XBMachineInstall,{machineId:e.id,open:t,t:i})')
+    # Preserve the original editor for non-managed nodes, including newly created nodes.
+    dialog = 'Q.jsxs(ptt,{className:"max-w-xl gap-0 overflow-hidden p-0 sm:rounded-2xl",children:[Q.jsxs(mtt,'
+    text = replace(text, dialog, 'o?.cf_managed?Q.jsx(XBCfConnectionEditor,{server:o,close:D,refetch:h},o.id):' + dialog)
     # Keep the local Cap provider inside the upstream security settings form.
     # Configuration remains visible while disabled; do not enable CAPTCHA here.
     text = replace(text, 'o.watch("captcha_enable")&&Q.jsxs(Q.Fragment,{children:[Q.jsx($y,{control:o.control,name:"captcha_type",',

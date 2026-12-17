@@ -126,7 +126,8 @@ function Invoke-Supervisor {
     $roles = @(
         @{ Name='data'; Queue='traffic_fetch,stat,user_alive_sync'; Process=$null; Ticks=0; LastStart=0 },
         @{ Name='business'; Queue='default,order_handle'; Process=$null; Ticks=0; LastStart=0 },
-        @{ Name='notification'; Queue='send_email,send_telegram,send_email_mass,node_sync'; Process=$null; Ticks=0; LastStart=0 }
+        @{ Name='notification'; Queue='send_email,send_telegram,send_email_mass,node_sync'; Process=$null; Ticks=0; LastStart=0 },
+        @{ Name='cf_deploy'; Queue='cf_deploy'; Connection='cf_deploy'; Process=$null; Ticks=0; LastStart=0 }
     )
     $scheduler = $null
     $schedulerTicks = 0
@@ -175,7 +176,8 @@ function Invoke-Supervisor {
                         $oldBeat = Join-Path $Runtime ('worker-' + $role.Process.Id + '.json')
                         Remove-StaleWorkerHeartbeat $oldBeat
                     }
-                    $role.Process = Start-PhpChild $role.Name @('queue:work','redis',('--queue=' + $role.Queue),'--sleep=2','--tries=3','--backoff=3','--timeout=0','--force','--memory=256','--max-time=3600','--max-jobs=1000','--no-interaction')
+                    $connection = if ($role.Connection) { $role.Connection } else { 'redis' }
+                    $role.Process = Start-PhpChild $role.Name @('queue:work',$connection,('--queue=' + $role.Queue),'--sleep=2','--tries=3','--backoff=3','--timeout=0','--force','--memory=256','--max-time=3600','--max-jobs=1000','--no-interaction')
                     $role.Ticks = $role.Process.StartTime.ToUniversalTime().Ticks
                     $role.LastStart = $now
                     Write-RuntimeLog ('Worker started: ' + $role.Name + ' pid=' + $role.Process.Id)
@@ -218,7 +220,7 @@ function Invoke-Supervisor {
     } finally {
         $manualStop = Test-Path -LiteralPath $StopFile
         [IO.File]::WriteAllText($StopFile, 'stop')
-        $deadline = (Get-Date).AddSeconds(130)
+        $deadline = (Get-Date).AddSeconds(200)
         do {
             $alive = @($roles | Where-Object { $_.Process -and !$_.Process.HasExited })
             if ($alive.Count -eq 0 -and (!$scheduler -or $scheduler.HasExited)) { break }
@@ -255,22 +257,22 @@ function Start-Xboard {
     do {
         Start-Sleep -Seconds 1
         $state = Read-State
-        if ($state -and $state.running -and ((Get-Epoch) - $state.timestamp -lt 20) -and @($state.workers | Where-Object {$_.healthy}).Count -eq 3) { break }
+        if ($state -and $state.running -and ((Get-Epoch) - $state.timestamp -lt 20) -and @($state.workers | Where-Object {$_.healthy}).Count -eq 4) { break }
     } while ((Get-Date) -lt $deadline)
-    if (!$state -or !$state.running -or ((Get-Epoch) - $state.timestamp -ge 20) -or @($state.workers | Where-Object {$_.healthy}).Count -ne 3) {
+    if (!$state -or !$state.running -or ((Get-Epoch) - $state.timestamp -ge 20) -or @($state.workers | Where-Object {$_.healthy}).Count -ne 4) {
         throw "后台未就绪，请查看 $Logs。网站保持原来的维护状态。"
     }
     Invoke-Artisan -Parameters @('up')
     Invoke-Artisan -Parameters @('schedule:run','--no-interaction')
     Invoke-Artisan -Parameters @('xboard:windows-health','--runtime')
-    Write-Host '网站与 3 组后台队列已启动。宝塔共享服务未被重启。' -ForegroundColor Green
+    Write-Host '网站与 4 组后台队列已启动。宝塔共享服务未被重启。' -ForegroundColor Green
 }
 function Stop-Xboard {
     Require-Administrator
     Invoke-Artisan -Parameters @('down','--retry=60')
     [IO.File]::WriteAllText($StopFile, 'stop')
     Invoke-Artisan -Parameters @('queue:restart')
-    $deadline = (Get-Date).AddSeconds(150)
+    $deadline = (Get-Date).AddSeconds(220)
     do {
         $state = Read-State
         if (!$state -or !(Test-OwnedProcess $state.pid $state.start_ticks 'supervisor')) { break }

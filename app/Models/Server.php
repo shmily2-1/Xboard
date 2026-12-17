@@ -592,13 +592,13 @@ class Server extends Model
         );
     }
 
-    public function getCurrentRate(): float
+    public function getCurrentRate(?\DateTimeInterface $at = null): float
     {
         if (!$this->rate_time_enable) {
             return (float) $this->rate;
         }
 
-        $now = now()->format('H:i');
+        $now = ($at ?? now())->format('H:i');
         $ranges = $this->rate_time_ranges ?? [];
         $matchedRange = collect($ranges)
             ->first(fn($range) => $now >= $range['start'] && $now <= $range['end']);
