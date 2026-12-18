@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\Cache;
+use App\Services\CfNodePresence;
 use App\Utils\CacheKey;
 use App\Utils\Helper;
 use App\Models\User;
@@ -508,7 +509,8 @@ class Server extends Model
             get: function () {
                 $type = strtoupper($this->type);
                 $serverId = $this->parent_id ?: $this->id;
-                return Cache::get(CacheKey::get("SERVER_{$type}_ONLINE_USER", $serverId)) ?? 0;
+                return CfNodePresence::forNode($this)?->users()
+                    ?? Cache::get(CacheKey::get("SERVER_{$type}_ONLINE_USER", $serverId)) ?? 0;
             }
         );
     }
@@ -573,7 +575,7 @@ class Server extends Model
     {
         return Attribute::make(
             get: function () {
-                return $this->metrics['active_connections'] ?? 0;
+                return CfNodePresence::forNode($this)?->connections() ?? $this->metrics['active_connections'] ?? 0;
             }
         );
     }

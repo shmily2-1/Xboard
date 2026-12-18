@@ -238,7 +238,7 @@ class WorkerDeployer
                 $current->update([
                     'deploy_step' => 'finalize',
                     'deploy_status' => 'active',
-                    'template_version' => 'v5-window',
+                    'template_version' => 'v7-status-coalesced',
                     'template_sha256' => $templateSha,
                     'deployed_at' => now(),
                     'last_verified_at' => null,

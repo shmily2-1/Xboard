@@ -37,6 +37,7 @@
 
 - [Cloudflare 多账号节点管理](plugins/CfNodeManager/README.md)：为每个账号部署独立 Worker，支持在节点列表修改客户端连接地址，同时保留 WS Host、路径和证书域名。部署走独立的 `cf_deploy` 队列。
 - **按北京时间汇总 CF 流量**：默认每小时的 00、10、20、30、40、50 分切换窗口。短连接关闭时只在 Cloudflare 内保存增量，长连接跨窗口分段计量。各节点按用户合并上下行流量，批次重试不重复扣费。在线心跳独立，不用窗口人数替代在线人数。
+- **修复节点心跳并隔离 CF 在线优化**：已认证的 UniProxy 节点活动刷新真实心跳；CF 在线去重和设备合并仅用于实际绑定插件节点，普通 V2bX 节点继续使用原有完整快照路径。相关回归覆盖两类节点，详见 [Cloudflare 插件说明](plugins/CfNodeManager/README.md)。
 
 - [用户批量操作与企业微信日报](docs/ADMIN-BULK-AND-WECOM-REVENUE.md)：操作步骤、统计口径、管理接口和升级验收。
 - [企业微信日报插件说明](plugins/WecomDailyRevenue/README.md)：定时任务、逐单支付通知、命令行预览和补发。

@@ -51,6 +51,52 @@ class DeviceStateService
      * 获取某节点的所有设备数据
      * 返回: {userId: [ip1, ip2, ...], ...}
      */
+    /**
+     * CF Worker reports are isolate-local snapshots, so merge IPs rather than deleting
+     * this node's other-isolate IPs. Refresh device timestamps and throttle the per-user
+     * SQL projection on this high-frequency path only.
+     */
+    public function setDevicesForCfReport(int $userId, int $nodeId, array $ips): void
+    {
+        $ips = array_values(array_unique(array_map([self::class, 'normalizeIP'], $ips)));
+        if (!$ips) {
+            return;
+        }
+
+        $key = self::PREFIX . $userId;
+        $throttleKey = 'device:db_throttle:cf:' . $userId;
+        $now = time();
+        $args = [$now, self::TTL, 60];
+        foreach ($ips as $ip) {
+            $args[] = "{$nodeId}:{$ip}";
+            $args[] = $now;
+        }
+
+        $shouldUpdate = Redis::eval(<<<'LUA'
+            local key, throttle = KEYS[1], KEYS[2]
+            local now, ttl = tonumber(ARGV[1]), tonumber(ARGV[2])
+            local existing = redis.call('HGETALL', key)
+            for i = 1, #existing, 2 do
+                local updated = tonumber(existing[i + 1])
+                if not updated or now - updated > ttl then
+                    redis.call('HDEL', key, existing[i])
+                end
+            end
+            for i = 4, #ARGV, 2 do
+                redis.call('HSET', key, ARGV[i], ARGV[i + 1])
+            end
+            redis.call('EXPIRE', key, ttl)
+            if redis.call('SET', throttle, '1', 'EX', tonumber(ARGV[3]), 'NX') then
+                return 1
+            end
+            return 0
+            LUA, 2, $key, $throttleKey, ...$args);
+
+        if ((int) $shouldUpdate === 1) {
+            $this->updateUserOnlineState($userId);
+        }
+    }
+
     public function getNodeDevices(int $nodeId): array
     {
         $keys = Redis::keys(self::PREFIX . '*');
@@ -191,17 +237,16 @@ class DeviceStateService
      */
     public function notifyUpdate(int $userId): void
     {
-        $dbThrottleKey = "device:db_throttle:{$userId}";
+        $this->updateUserOnlineState($userId);
+    }
 
-        // if (Redis::setnx($dbThrottleKey, 1)) {
-        //     Redis::expire($dbThrottleKey, self::DB_THROTTLE);
-
-            User::query()
-                ->whereKey($userId)
-                ->update([
-                    'online_count' => $this->getDeviceCount($userId),
-                    'last_online_at' => now(),
-                ]);
-        // }
+    private function updateUserOnlineState(int $userId): void
+    {
+        User::query()
+            ->whereKey($userId)
+            ->update([
+                'online_count' => $this->getDeviceCount($userId),
+                'last_online_at' => now(),
+            ]);
     }
 }

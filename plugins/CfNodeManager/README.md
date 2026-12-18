@@ -104,6 +104,20 @@ Xboard 功能插件：管理多个 Cloudflare 账号与域名节点，自动部�
 - `worker_cron`：Worker 的 Cron 心跳表达式，默认 `*/3 * * * *`（每 3 分钟一次）
 - `worker_compat_date`：Worker `compatibility_date`，默认 `2025-11-04`
 
+### v6-auth 连接授权
+
+面板仅对已关联插件的 V2 节点，在客户端请求 `application/json`、声明接受 gzip 且用户表至少 1 KiB 时压缩整份 JSON；返回 `Vary: Accept-Encoding`、`private, no-store` 及弱 ETag。解压后用户字段不变，已有 ETag 仍可命中 304。非插件节点、V1、禁用 gzip 或未声明支持的请求仍走原逻辑。验证：`php tests/Regression/cf-auth-response.php`。
+
+- Worker 在同一个节点、面板地址和密钥配置内只复用已校验的授权快照。不同请求不共享未完成的网络任务。首次加载由本次请求发起，并用 `waitUntil` 保护；请求中断后，其他连接可以在数字租约到期后接管。单次握手等待授权最多 10 秒，后台请求含正文读取最多 25 秒（较慢的成功响应仍可用于后续连接），不跟随重定向。
+- 有连接时在 TTL 到期前最多 10 秒后台刷新，使用 ETag 条件请求。只有有效 200（包括空列表）或匹配快照的 304 才能更新有效期。临时断网、502、截断及解析错误不会延长容忍期；`xb_auth_stale_max` 从最后一次成功验证开始计，不是额外叠加在 TTL 上。401/403/404/422 会清除快照。
+- 冷启动或已超出容忍期且没有获取新表时，WS 升级返回 503；首帧再检查当前授权。101 仅表示升级完成，不代表用户鉴权与转发成功。原有心跳、流量窗口、绑定和 Cron 不变。隔离验证：`node --test tests/Regression/cf-worker-auth.mjs`。
+
+### v7-status-coalesced 插件在线状态上报
+
+仅适用于插件管理的 Cloudflare `cf-xb-*` Worker；不改普通 V2bX 节点及其 `alive` / `push` 处理。每个 Worker isolate 对面板在线状态请求实行单飞：并发期间只保留最新的完整快照，请求完成后再发送，最短间隔 5 秒；失败时保留最新快照并指数退避（最高 15 秒）。在线状态仍按 `xb_status_interval` 默认 120 秒发送，流量仍由独立的北京时间 600 秒窗口结算，授权、Durable Object、在线用户 300 秒去重及 Cron 心跳不变。
+
+仅绑定的 CF 节点 V2 授权用户表另使用 Redis 30 秒 JSON 缓存及分布式互斥，避免大量 Worker isolate 同时扫描/序列化完整用户表；普通节点、V1 用户接口及其他协议不走此缓存。缓存短于 Worker 的默认 60 秒授权刷新周期；封禁、到期等变更仍按 Worker 既有授权刷新节奏生效。CF 在线设备快照更新也仅对已绑定插件节点走合并与 SQL 节流路径，普通节点逻辑不变。验证：`node --test tests/Regression/cf-worker-auth.mjs`、`php tests/Regression/cf-auth-response.php`、`php tests/Regression/cf-node-presence.php <isolated-local-redis-port>`。
+
 ### v5-window 用户流量汇总
 
 仅管理插件部署的 `cf-xb-*` 节点。先部署 Xboard 的 `POST /api/v2/server/cf-traffic`，再按节点更新 Worker。旧版 `/push`、V2bX、用户鉴权、在线状态与 Cron 心跳均保持独立。新版本不把窗口内的累计人数当作当前在线人数。面板需要原有 `v2_meter_batch` 唯一键 `(source,batch_id)` 和事务表，不需要新增表。首次上传创建 SQLite 型 `TrafficWindow`，重新部署复用原绑定。不要把同一命名空间改绑给其他节点。

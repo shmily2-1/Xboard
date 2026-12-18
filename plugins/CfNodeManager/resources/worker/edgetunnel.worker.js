@@ -1,10 +1,17 @@
-const Version = '2026-11-24 19:46:56';
+const Version = '2026-12-18 15:48:40';
 let config_JSON, 缓存SOCKS5白名单 = null, 调试日志打印 = false;
 const Xboard连接计量表 = new WeakMap();
-const Xboard授权缓存 = { map: null, etag: null, expiresAt: 0, staleUntil: 0, loading: null };
+let Xboard授权缓存 = null;
 const Xboard活跃连接 = new Map();
 const Xboard最近在线状态 = new Map();
-let Xboard状态上报链 = Promise.resolve();
+let Xboard待报状态 = null;
+let Xboard状态上报任务 = null;
+let Xboard状态正在上报Body = '';
+let Xboard状态最近发送时间 = 0;
+let Xboard状态失败次数 = 0;
+let Xboard状态重试到期 = 0;
+let Xboard状态重试定时器 = null;
+let Xboard状态重试Promise = null;
 let Xboard状态定时器 = null;
 let Xboard状态定时器到期 = 0;
 let Xboard状态定时器环境 = null;
@@ -50,48 +57,96 @@ function Xboard配置(env) {
 	};
 }
 
-async function Xboard授权加载(env) {
+// Worker I/O belongs to one request. Share completed snapshots and bounded numeric leases only.
+const XB_AUTH_WAIT_MS = 10000, XB_AUTH_TIMEOUT_MS = 25000;
+function xbAuthState(env, cfg) {
+	const ttl = Math.min(3600, Math.max(5, Number(env.XB_AUTH_TTL) || 15)) * 1000;
+	const maxAge = Math.min(7200000, Math.max(ttl, (Number(env.XB_AUTH_STALE_MAX) || 60) * 1000));
+	const prev = Xboard授权缓存;
+	if (!prev || prev.base !== cfg.base || prev.nodeId !== cfg.nodeId || prev.token !== cfg.token ||
+		prev.ttl !== ttl || prev.maxAge !== maxAge) {
+		Xboard授权缓存 = { ...cfg, ttl, maxAge, snapshot: null, next: 0, issued: 0, committed: 0 };
+	}
+	return Xboard授权缓存;
+}
+
+function xbAuthCurrent(cache) {
+	const s = cache.snapshot;
+	return s && Date.now() < s.validUntil ? s.map : null;
+}
+
+async function xbRefreshAuth(cache, seq) {
+	const previous = cache.snapshot;
+	const headers = { Accept: 'application/json' };
+	if (previous?.etag) headers['If-None-Match'] = previous.etag;
+	try {
+		const url = cache.base + '/api/v2/server/user?token=' + encodeURIComponent(cache.token) + '&node_id=' + encodeURIComponent(cache.nodeId);
+		const signal = AbortSignal.timeout(XB_AUTH_TIMEOUT_MS);
+		const resp = await fetch(url, { method: 'GET', headers, redirect: 'manual', signal, cf: { cacheTtl: 0, cacheEverything: false } });
+		if (seq < cache.committed) return;
+		let map, etag = resp.headers.get('etag');
+		if (resp.status === 304) {
+			// A late 304 cannot certify a replacement list, even if it reused the same tag.
+			if (!previous?.etag || previous !== cache.snapshot || (etag && etag !== previous.etag)) return;
+			map = previous.map;
+			etag = previous.etag;
+		} else if (resp.status === 200) {
+			const data = await resp.json();
+			if (!Array.isArray(data?.users)) return;
+			map = new Map();
+			for (const row of data.users) {
+				const uuid = String(row?.uuid || '').toLowerCase();
+				const id = Number(row?.id);
+				if (/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(uuid) && Number.isSafeInteger(id) && id > 0) map.set(uuid, id);
+			}
+			if (data.users.length && !map.size) return;
+		} else {
+			// Xboard returns 422 on failed server-token validation. Never use stale grants then.
+			if ([401, 403, 404, 422].includes(resp.status)) {
+				cache.snapshot = null;
+				cache.committed = seq;
+			}
+			return;
+		}
+		if (signal.aborted || seq < cache.committed) return;
+		const now = Date.now();
+		cache.snapshot = { map, etag, refreshAt: now + cache.ttl - Math.min(10000, cache.ttl / 5), validUntil: now + cache.maxAge };
+		cache.committed = seq;
+	} catch (_) {
+		// Timeout, interrupted body or bad JSON: never advance the last verified deadline.
+	} finally {
+		if (seq === cache.issued) cache.next = Date.now() + (seq === cache.committed && cache.snapshot ? 0 : 2000);
+	}
+}
+
+async function Xboard授权加载(env, ctx) {
 	const cfg = Xboard配置(env);
 	if (!cfg.base || !cfg.token || !cfg.nodeId) return null;
-	const now = Date.now();
-	const ttl = Math.max(5, Number(env.XB_AUTH_TTL || 15)) * 1000;
-	const staleMax = Math.max(ttl, Number(env.XB_AUTH_STALE_MAX || 60) * 1000);
-	const cache = Xboard授权缓存;
-	if (cache.map && now < cache.expiresAt) return cache.map;
-	if (cache.loading) return await cache.loading;
-	cache.loading = (async () => {
-		try {
-			const headers = {};
-			if (cache.etag) headers['If-None-Match'] = cache.etag;
-			const url = cfg.base + '/api/v2/server/user?token=' + encodeURIComponent(cfg.token) + '&node_id=' + encodeURIComponent(cfg.nodeId);
-			const resp = await fetch(url, { method: 'GET', headers, cf: { cacheTtl: 0, cacheEverything: false } });
-			if (resp.status === 304 && cache.map) {
-				cache.expiresAt = Date.now() + ttl;
-				cache.staleUntil = Date.now() + staleMax;
-				return cache.map;
-			}
-			if (!resp.ok) throw new Error('HTTP ' + resp.status);
-			const data = await resp.json();
-			if (!data || !Array.isArray(data.users)) throw new Error('invalid users payload');
-			const map = new Map();
-			for (const row of data.users) {
-				const uuid = String(row && row.uuid || '').toLowerCase();
-				const id = Number(row && row.id);
-				if (uuid && Number.isSafeInteger(id) && id > 0) map.set(uuid, id);
-			}
-			cache.map = map;
-			cache.etag = resp.headers.get('etag') || null;
-			cache.expiresAt = Date.now() + ttl;
-			cache.staleUntil = Date.now() + staleMax;
-			return map;
-		} catch (err) {
-			if (cache.map && Date.now() <= cache.staleUntil) return cache.map;
-			return null;
-		} finally {
-			cache.loading = null;
+	const cache = xbAuthState(env, cfg);
+	const deadline = Date.now() + XB_AUTH_WAIT_MS;
+	for (;;) {
+		const now = Date.now();
+		const map = xbAuthCurrent(cache);
+		if (map && now < cache.snapshot.refreshAt) return map;
+		if (!map && now >= deadline) return null;
+		if (now >= cache.next) {
+			// If a cold request disappears, a later request can take over without its Promise.
+			cache.next = now + (map ? XB_AUTH_TIMEOUT_MS : 8000);
+			const refresh = xbRefreshAuth(cache, ++cache.issued);
+			Xboard等待(ctx, refresh);
+			if (map) return map;
+			// A slow origin may still fill the cache for later connections. Do not make
+			// this handshake wait for the entire background I/O deadline.
+			let timer;
+			try {
+				await Promise.race([refresh, new Promise(resolve => { timer = setTimeout(resolve, deadline - now); })]);
+			} finally { clearTimeout(timer); }
+			return xbAuthCurrent(cache);
 		}
-	})();
-	return await cache.loading;
+		if (map) return map;
+		// Own timer only. Read the completed value, never another invocation's I/O.
+		await new Promise(resolve => setTimeout(resolve, Math.min(200, cache.next - now, deadline - now)));
+	}
 }
 
 // Fixed Shanghai windows. Only checkpointing talks to the DO; only its alarm talks to Xboard.
@@ -311,6 +366,120 @@ function Xboard活跃快照() {
 	return 快照;
 }
 
+const Xboard状态最短上报间隔 = 5000;
+
+function Xboard状态请求体(快照) {
+	const alive = {}, online = {};
+	const users = Array.from(快照.entries()).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+	for (const [uid, st] of users) {
+		alive[uid] = st.ips.slice().sort();
+		online[uid] = st.conns;
+	}
+	return JSON.stringify({ alive, online });
+}
+
+function Xboard安排状态重试(delay, ctx) {
+	if (Xboard状态重试定时器 !== null) {
+		Xboard等待(ctx, Xboard状态重试Promise);
+		return;
+	}
+	let resolveWait;
+	const wait = new Promise(resolve => { resolveWait = resolve; });
+	Xboard状态重试Promise = wait;
+	Xboard状态重试定时器 = setTimeout(() => {
+		Xboard状态重试定时器 = null;
+		Xboard状态重试Promise = null;
+		const pending = Xboard待报状态;
+		if (pending) Xboard启动状态上报(pending.ctx);
+		resolveWait();
+	}, Math.max(0, delay));
+	Xboard等待(ctx, wait);
+}
+
+function Xboard启动状态上报(ctx) {
+	if (Xboard状态上报任务) {
+		Xboard等待(ctx, Xboard状态上报任务);
+		return;
+	}
+	if (Xboard状态重试定时器 !== null) {
+		Xboard等待(ctx, Xboard状态重试Promise);
+		return;
+	}
+	if (!Xboard待报状态) return;
+	const allowedAt = Math.max(
+		Xboard状态最近发送时间 + Xboard状态最短上报间隔,
+		Xboard状态重试到期
+	);
+	const delay = allowedAt - Date.now();
+	if (delay > 0) {
+		Xboard安排状态重试(delay, ctx);
+		return;
+	}
+
+	const task = Xboard发送状态队列();
+	Xboard状态上报任务 = task;
+	Xboard等待(ctx, task);
+	task.finally(() => {
+		if (Xboard状态上报任务 === task) Xboard状态上报任务 = null;
+		if (Xboard待报状态 && Xboard状态重试定时器 === null) {
+			Xboard启动状态上报(Xboard待报状态.ctx);
+		}
+	}).catch(() => {});
+}
+
+async function Xboard发送状态队列() {
+	while (Xboard待报状态) {
+		const allowedAt = Math.max(
+			Xboard状态最近发送时间 + Xboard状态最短上报间隔,
+			Xboard状态重试到期
+		);
+		if (allowedAt > Date.now()) return;
+		const pending = Xboard待报状态;
+		Xboard待报状态 = null;
+		if (pending.body === Xboard状态正在上报Body) continue;
+
+		const cfg = Xboard配置(pending.env);
+		if (!cfg.base || !cfg.token || !cfg.nodeId) continue;
+		Xboard状态正在上报Body = pending.body;
+		Xboard状态最近发送时间 = Date.now();
+		let ok = false;
+		try {
+			const url = cfg.base + '/api/v2/server/report?token=' + encodeURIComponent(cfg.token) + '&node_id=' + encodeURIComponent(cfg.nodeId);
+			const resp = await fetch(url, {
+				method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10000),
+				headers: { 'content-type': 'application/json' },
+				body: pending.body,
+				cf: { cacheTtl: 0, cacheEverything: false }
+			});
+			if (resp.ok) {
+				const data = await resp.json().catch(() => null);
+				ok = !data || data.data === true || data.success === true;
+			}
+		} catch (_) { }
+		Xboard状态正在上报Body = '';
+
+		if (ok) {
+			const at = Date.now();
+			for (const [uid, st] of pending.snapshot) {
+				Xboard最近在线状态.set(uid, { ipKey: st.ips.slice().sort().join(','), at });
+			}
+			while (Xboard最近在线状态.size > 1024) {
+				Xboard最近在线状态.delete(Xboard最近在线状态.keys().next().value);
+			}
+			Xboard状态失败次数 = 0;
+			Xboard状态重试到期 = 0;
+			continue;
+		}
+
+		// Keep only the newest full snapshot and back off; never fan out retries per connection.
+		if (!Xboard待报状态) Xboard待报状态 = pending;
+		Xboard状态失败次数 = Math.min(5, Xboard状态失败次数 + 1);
+		const backoff = Math.min(15000, 1000 * (2 ** (Xboard状态失败次数 - 1)));
+		Xboard状态重试到期 = Date.now() + backoff;
+		return;
+	}
+}
+
 function Xboard状态上报(env, ctx, 快照, force) {
 	if (!快照 || !快照.size) return;
 	const now = Date.now();
@@ -321,44 +490,14 @@ function Xboard状态上报(env, ctx, 快照, force) {
 		if (!prev || prev.ipKey !== ipKey || now - prev.at >= Xboard状态心跳毫秒(env)) 需上报 = true;
 	}
 	if (!需上报) return;
-	const alive = {}, online = {};
-	for (const [uid, st] of 快照) {
-		alive[uid] = st.ips;
-		online[uid] = st.conns;
-	}
 	const cfg = Xboard配置(env);
 	if (!cfg.base || !cfg.token || !cfg.nodeId) return;
-	const body = JSON.stringify({ alive, online });
-	const task = Xboard状态上报链.then(async () => {
-		const url = cfg.base + '/api/v2/server/report?token=' + encodeURIComponent(cfg.token) + '&node_id=' + encodeURIComponent(cfg.nodeId);
-		let ok = false;
-		for (let attempt = 0; attempt < 2 && !ok; attempt++) {
-			try {
-				const resp = await fetch(url, {
-					method: 'POST',
-					headers: { 'content-type': 'application/json' },
-					body,
-					cf: { cacheTtl: 0, cacheEverything: false }
-				});
-				if (resp.ok) {
-					const data = await resp.json().catch(() => null);
-					if (!data || data.data === true || data.success === true) ok = true;
-				}
-			} catch (_) { }
-			if (!ok && attempt === 0) await new Promise(r => setTimeout(r, 150));
-		}
-		if (ok) {
-			const at = Date.now();
-			for (const [uid, st] of 快照) {
-				Xboard最近在线状态.set(uid, { ipKey: st.ips.slice().sort().join(','), at });
-			}
-			while (Xboard最近在线状态.size > 1024) {
-				Xboard最近在线状态.delete(Xboard最近在线状态.keys().next().value);
-			}
-		}
-	});
-	Xboard状态上报链 = task.catch(() => { });
-	Xboard等待(ctx, task);
+	const body = Xboard状态请求体(快照);
+	if (body === Xboard状态正在上报Body || body === Xboard待报状态?.body) return;
+	const snapshot = new Map();
+	for (const [uid, st] of 快照) snapshot.set(uid, { conns: st.conns, ips: st.ips.slice() });
+	Xboard待报状态 = { body, snapshot, env, ctx };
+	Xboard启动状态上报(ctx);
 }
 
 function Xboard调度状态心跳() {
@@ -497,9 +636,9 @@ export default {
 			let 多用户上下文 = null;
 			if (Xboard多用户模式) {
 				if (url.searchParams.get('enc')) return new Response('Not Found', { status: 404 });
-				const 授权表 = await Xboard授权加载(env);
+				const 授权表 = await Xboard授权加载(env, ctx);
 				if (!授权表) return new Response('Service Unavailable', { status: 503 });
-				多用户上下文 = { 多用户模式: true, 授权表, env, ctx };
+				多用户上下文 = { 多用户模式: true, env, ctx };
 			}
 			const 反代上下文 = await 反代参数获取(url, userID, 默认反代IP, 默认反代兜底);
 			log(`[WebSocket] 命中请求: ${url.pathname}${url.search}`);
@@ -2153,13 +2292,16 @@ async function 处理WS请求(request, yourUUID, url, 反代上下文 = {}, 多�
 			判断是否是木马 = false;
 			当前块字节 = 当前块字节 || 数据转Uint8Array(chunk);
 			const bytes = 当前块字节;
-			const 解析结果 = 解析魏烈思请求(bytes, yourUUID, 多用户上下文?.多用户模式 ? 多用户上下文.授权表 : null);
+			// A client may delay its first frame past expiry or a revocation after Upgrade.
+			const 授权表 = 多用户上下文?.多用户模式 ? await Xboard授权加载(多用户上下文.env, 多用户上下文.ctx) : null;
+			if (多用户上下文?.多用户模式 && !授权表) throw new Error('Authorization unavailable');
+			const 解析结果 = 解析魏烈思请求(bytes, yourUUID, 授权表);
 			if (解析结果?.hasError) throw new Error(解析结果.message || 'Invalid 魏烈思 request');
 			if (多用户上下文?.多用户模式 && 解析结果.匹配UUID) {
 				yourUUID = 解析结果.匹配UUID;
 				if (Xboard计量) {
 					Xboard计量.uuid = yourUUID;
-					Xboard计量.uid = 多用户上下文.授权表.get(yourUUID) || null;
+					Xboard计量.uid = 授权表.get(yourUUID) || null;
 					Xboard登记活跃连接(Xboard计量, request);
 					TrafficWindow.register(Xboard计量);
 				}

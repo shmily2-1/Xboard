@@ -137,7 +137,9 @@ class ServerService
         $nodeType = strtoupper($node->type);
         $nodeId = $node->id;
 
-        Cache::put(CacheKey::get("SERVER_{$nodeType}_ONLINE_USER", $nodeId), count($data), 3600);
+        if (!CfNodePresence::forNode($node)) {
+            Cache::put(CacheKey::get("SERVER_{$nodeType}_ONLINE_USER", $nodeId), count($data), 3600);
+        }
         Cache::put(CacheKey::get("SERVER_{$nodeType}_LAST_PUSH_AT", $nodeId), time(), 3600);
 
         (new UserService())->trafficFetch($node, $node->type, $data);
@@ -153,24 +155,31 @@ class ServerService
         $cacheNodeId = $node->parent_id ?: $nodeId;
         $nodeType = strtoupper($node->type);
         $onlineUsers = 0;
+        $presence = CfNodePresence::forNode($node);
 
         foreach ($alive as $uid => $ips) {
             $ips = (array) $ips;
             if (!empty($ips)) {
                 $onlineUsers++;
             }
-            $service->setDevices((int) $uid, $nodeId, $ips);
+            if ($presence) {
+                $service->setDevicesForCfReport((int) $uid, $nodeId, $ips);
+            } else {
+                $service->setDevices((int) $uid, $nodeId, $ips);
+            }
         }
 
-        // V2bX reports the authoritative per-node online user snapshot via /alive.
-        // Do not derive this from traffic: traffic batches are threshold-filtered and
-        // can legitimately be empty while users are still connected.
         $cacheTime = max(300, (int) admin_setting('server_push_interval', 60) * 3);
-        Cache::put(
-            CacheKey::get("SERVER_{$nodeType}_ONLINE_USER", $cacheNodeId),
-            $onlineUsers,
-            $cacheTime
-        );
+        if ($presence) {
+            $presence->record($alive);
+        } else {
+            // Ordinary V2bX /alive reports are full snapshots, including an empty one.
+            Cache::put(
+                CacheKey::get("SERVER_{$nodeType}_ONLINE_USER", $cacheNodeId),
+                $onlineUsers,
+                $cacheTime
+            );
+        }
         Cache::put(
             CacheKey::get("SERVER_{$nodeType}_LAST_PUSH_AT", $cacheNodeId),
             time(),
