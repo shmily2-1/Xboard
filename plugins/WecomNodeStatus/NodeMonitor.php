@@ -12,7 +12,9 @@ final class NodeMonitor
 {
     public const CODE = 'wecom_node_status';
     public const STATE = 'wecom_node_status:v1';
-    private const HOLD = 60;
+    private const DEFAULT_HOLD_MINUTES = 1;
+    private const MIN_HOLD_MINUTES = 1;
+    private const MAX_HOLD_MINUTES = 30;
     private const MAX_PER_MINUTE = 18;
 
     private function nodes(): Builder
@@ -22,10 +24,26 @@ final class NodeMonitor
             ->where(fn (Builder $q) => $q->whereNull('enabled')->orWhere('enabled', true));
     }
 
+    private function settings(): array
+    {
+        $json = PluginRecord::query()->where('code', self::CODE)->where('is_enabled', true)->value('config');
+        $settings = json_decode($json ?? '{}', true);
+        return is_array($settings) ? $settings : [];
+    }
+
     private function secret(): ?string
     {
-        $settings = PluginRecord::query()->where('code', self::CODE)->where('is_enabled', true)->value('config');
-        return json_decode($settings ?? '{}', true)['webhook_secret'] ?? null;
+        $secret = $this->settings()['webhook_secret'] ?? null;
+        return is_string($secret) && $secret !== '' ? $secret : null;
+    }
+
+    private static function holdSeconds(array $settings, bool $online): int
+    {
+        $key = $online ? 'recovery_hold_minutes' : 'offline_hold_minutes';
+        $minutes = filter_var($settings[$key] ?? self::DEFAULT_HOLD_MINUTES, FILTER_VALIDATE_INT);
+        $minutes = $minutes === false ? self::DEFAULT_HOLD_MINUTES : $minutes;
+        $minutes = min(self::MAX_HOLD_MINUTES, max(self::MIN_HOLD_MINUTES, $minutes));
+        return $minutes * 60;
     }
 
     private function save(array $state): void
@@ -43,7 +61,8 @@ final class NodeMonitor
     public function scan(): void
     {
         $jobs = Cache::lock(self::STATE . ':lock', 30)->get(function () {
-            if (!$this->secret()) {
+            $settings = $this->settings();
+            if (empty($settings['webhook_secret'])) {
                 return [];
             }
             $state = Cache::get(self::STATE, []);
@@ -64,7 +83,7 @@ final class NodeMonitor
                         $previous = isset($state['nodes'][$id]) ? $state['checked_at'] : $now;
                         $entry['since'] = min($now, max($previous, $edge));
                     }
-                    if ($now - $entry['since'] >= self::HOLD) {
+                    if ($now - $entry['since'] >= self::holdSeconds($settings, $online)) {
                         $entry['online'] = $online;
                         unset($entry['since']);
                         if (isset($entry['pending'])) {

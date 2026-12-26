@@ -7,6 +7,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 use App\Models\Server;
+use App\Services\Plugin\PluginConfigService;
 use App\Utils\CacheKey;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Bootstrap\LoadConfiguration;
@@ -48,7 +49,7 @@ Http::fake(static function ($request) use (&$messages, &$reply) {
     return Http::response(['errcode' => $reply === 'ok' ? 0 : 40001]);
 });
 Schema::create('v2_plugins', static function ($t) {
-    $t->string('code'); $t->boolean('is_enabled'); $t->text('config');
+    $t->string('code'); $t->boolean('is_enabled'); $t->text('config'); $t->timestamp('updated_at')->nullable();
 });
 Schema::create('v2_server', static function ($t) {
     $t->integer('id')->primary(); $t->string('type'); $t->integer('parent_id')->nullable();
@@ -141,4 +142,41 @@ check(count($messages) === 23, 'Throttle a burst without losing unclaimed events
 scanAt(1220);
 foreach (array_slice(jobs(), 28) as $job) { $job->handle($monitor); }
 check(count($messages) === 25, 'Deliver remaining two events on next scan');
-echo "PASS: isolated WeCom node status regression; 60s down/up, flapping, filters, child IDs, locks, queue replay, failures, cleanup and burst control\n";
+
+// Exercise the same plugin config service used by the admin settings form.
+$configService = app(PluginConfigService::class);
+$fields = $configService->getConfig(NodeMonitor::CODE);
+check($fields['offline_hold_minutes']['type'] === 'number' && $fields['offline_hold_minutes']['value'] === 1
+    && $fields['recovery_hold_minutes']['type'] === 'number' && $fields['recovery_hold_minutes']['value'] === 1,
+    'Admin form exposes independent 1-minute numeric defaults');
+$encryptedWebhook = DB::table('v2_plugins')->where('code', NodeMonitor::CODE)->value('config');
+$configService->updateConfig(NodeMonitor::CODE, [
+    'webhook_secret' => '', 'offline_hold_minutes' => 2, 'recovery_hold_minutes' => 3,
+]);
+$storedConfig = json_decode(DB::table('v2_plugins')->where('code', NodeMonitor::CODE)->value('config'), true);
+$fields = $configService->getConfig(NodeMonitor::CODE);
+check($storedConfig['webhook_secret'] === json_decode($encryptedWebhook, true)['webhook_secret']
+    && $fields['offline_hold_minutes']['value'] === 2 && $fields['recovery_hold_minutes']['value'] === 3,
+    'Admin config persists both thresholds and retains write-only webhook');
+try {
+    $configService->updateConfig(NodeMonitor::CODE, [
+        'webhook_secret' => '', 'offline_hold_minutes' => 31, 'recovery_hold_minutes' => 3,
+    ]);
+    check(false, 'Admin config rejects a threshold above 30 minutes');
+} catch (InvalidArgumentException) {
+    check(true, 'Admin config rejects a threshold above 30 minutes');
+}
+addNode(228);
+scanAt(1300); scanAt(1419);
+check(count(jobs()) === 30, 'Configured 2-minute offline confirmation waits 119 seconds');
+scanAt(1420);
+check(count(jobs()) === 31, 'Configured offline event queues at 120 seconds');
+jobs()[30]->handle($monitor);
+check($messages[25]['text']['content'] === '服务掉线：228', 'Configured offline event message');
+heartbeat(228, $base + 1430); scanAt(1430); scanAt(1609);
+check(count(jobs()) === 31, 'Configured 3-minute recovery confirmation waits 179 seconds');
+scanAt(1610);
+check(count(jobs()) === 32, 'Configured recovery event queues at 180 seconds');
+jobs()[31]->handle($monitor);
+check($messages[26]['text']['content'] === '服务恢复：228', 'Configured recovery event message');
+echo "PASS: isolated WeCom node status regression; configurable 2m/3m down/up thresholds, default 1m, range validation, flapping, filters, child IDs, locks, queue replay, failures, cleanup and burst control\n";
