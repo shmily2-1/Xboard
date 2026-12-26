@@ -1,6 +1,12 @@
 # 原 Xboard 页面内的 V2bX 适配
 
-本扩展基于 Xboard `d826a3b32f73bde24acce2a3ab033c6538ce121d`，配套 V2bX 使用 `v0.1.0-core-upgrade.29`。原节点、用户、套餐、支付与后台资源继续保留。没有新增 Composer 或 npm 依赖。
+本扩展基于 Xboard `d826a3b32f73bde24acce2a3ab033c6538ce121d`，配套 V2bX 使用 `v0.1.0-core-upgrade.30`。原节点、用户、套餐、支付与后台资源继续保留。没有新增 Composer 或 npm 依赖。
+
+### tsubasa 高丢包线路节点（2026-12-26）
+
+- 节点类型新增 `tsubasa`：表单提供传输（udp/faketcp/auto）、伪装（quic/tls/obfs-tls/none）、SNI、转发站点、FEC 与残余目标；不需要 TLS 证书，也没有证书域名/限速/设备数设置。
+- 订阅输出：UA 含 `yamabiko`/`tsubasa` 时返回 base64 的 `tsubasa://` 列表（密码=用户 UUID）；其他客户端协议类的 `allowedProtocols` 不含 `tsubasa`，订阅自动过滤。用户需使用 yamabiko 客户端（`shmily2-1/yamabiko`，Windows/Linux；iOS 试验；Android 暂无）；免管理员代理模式请用该 fork 的 `socks-listen`（`e49336b` 起支持订阅 nodes）。
+- 节点后端：V2bX `Core: tsubasa`，最多 64 用户/节点；流量按线上字节（含 FEC）计量。
 
 ### Hysteria2 连接修复（2026-11-17）
 
@@ -55,7 +61,7 @@ php artisan optimize:clear
 须使用包含本次补丁的 V2bX。构建标签：
 
 ```sh
-go build -tags 'sing xray hysteria2 with_quic with_grpc with_utls with_wireguard with_acme with_gvisor' -o V2bX .
+go build -tags 'sing xray hysteria2 tsubasa with_quic with_grpc with_utls with_wireguard with_acme with_gvisor' -o V2bX .
 ```
 
 HTTP/Mixed 选择 `Core: sing`，MASQUE 和 VLESS/XDRIVE 选择 `Core: xray`。继续使用原 UniProxy API 的 `ApiHost/ApiKey/NodeID/NodeType`。每个代理节点设置可写且私有的 `TrafficStateDir`，用于保存批次和待上报流量。

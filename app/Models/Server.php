@@ -73,6 +73,7 @@ class Server extends Model
     public const TYPE_MIXED = 'mixed';
     public const TYPE_MASQUE = 'masque';
     public const TYPE_MIERU = 'mieru';
+    public const TYPE_TSUBASA = 'tsubasa';
     public const STATUS_OFFLINE = 0;
     public const STATUS_ONLINE_NO_PUSH = 1;
     public const STATUS_ONLINE = 2;
@@ -113,6 +114,7 @@ class Server extends Model
         self::TYPE_MIXED,
         self::TYPE_MASQUE,
         self::TYPE_MIERU,
+        self::TYPE_TSUBASA,
     ];
 
     protected $table = 'v2_server';
@@ -350,7 +352,15 @@ class Server extends Model
             'transport' => ['type' => 'string', 'default' => 'TCP'],
             'traffic_pattern' => ['type' => 'string', 'default' => ''],
             ...self::MULTIPLEX_CONFIGURATION,
-        ]
+        ],
+        self::TYPE_TSUBASA => [
+            'transport' => ['type' => 'string', 'default' => 'udp'],
+            'masquerade' => ['type' => 'string', 'default' => 'quic'],
+            'sni' => ['type' => 'string', 'default' => ''],
+            'look_target' => ['type' => 'string', 'default' => ''],
+            'fec' => ['type' => 'boolean', 'default' => true],
+            'fec_target' => ['type' => 'number', 'default' => 0.001],
+        ],
     ];
 
     private function castValueWithConfig($value, array $config)
@@ -362,6 +372,7 @@ class Server extends Model
         return match ($config['type']) {
             'integer' => (int) $value,
             'boolean' => (bool) $value,
+            'number' => is_numeric($value) ? (float) $value : ($config['default'] ?? null),
             'string' => (string) $value,
             'array' => (array) $value,
             'object' => is_array($value) ?

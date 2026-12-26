@@ -103,6 +103,31 @@ function XBHysteriaMasqueradeEditor({value, onChange}) {
     type === "string" && XBCreate("div", {className: "space-y-3"}, XBCreate(XBField, {label: "HTTP 状态码", type: "number", value: m.statusCode || 200, onChange: n => set("statusCode", n)}), XBCreate(XBField, {label: "返回页面内容", value: m.content || "", help: "不会发送到订阅用户，只用于 HY2 入口伪装响应", onChange: n => set("content", n)}), XBCreate(XBJson, {label: "响应头（可选）", value: m.headers || {}, onChange: n => set("headers", n)})),
     XBCreate("p", {className: "text-xs text-muted-foreground"}, "小白可直接点击“自动生成安全页面”；代理站点模式需要填写可访问的 https/http 域名。"));
 }
+function XBTsubasaEditor({value, onChange}) {
+  const v = value || {};
+  const set = (key, next) => onChange({...v, [key]: next});
+  const transport = v.transport || "udp";
+  const masquerade = v.masquerade || "quic";
+  const needSni = masquerade === "quic" || masquerade === "tls";
+  return XBCreate("div", {className: "space-y-4 rounded-md border bg-muted/20 p-3"},
+    XBCreate("strong", null, "tsubasa 传输与伪装"),
+    XBCreate("p", {className: "text-xs text-muted-foreground"}, "tsubasa 节点走流模式，不需要 TLS 证书；用户以各自 UUID 作为密码，由节点派生密钥。"),
+    XBCreate("div", {className: "grid gap-3 md:grid-cols-2"},
+      XBCreate(XBField, {label: "传输方式", value: transport,
+        options: [["udp", "UDP"], ["faketcp", "fake-TCP"], ["auto", "auto（UDP + fake-TCP）"]],
+        onChange: n => onChange({...v, transport: n, ...(n !== "faketcp" && masquerade === "tls" ? {masquerade: "quic"} : {})})}),
+      XBCreate(XBField, {label: "伪装模式", value: masquerade,
+        options: [["quic", "QUIC 握手伪装"], ["tls", "TLS 握手伪装（需 fake-TCP）"], ["obfs-tls", "TLS 记录混淆"], ["none", "不伪装"]],
+        onChange: n => set("masquerade", n)})),
+    needSni && XBCreate(XBField, {label: "伪装域名（SNI）", value: v.sni || "",
+      help: "QUIC/TLS 握手时请求的域名，例如 www.example.com。", onChange: n => set("sni", n)}),
+    XBCreate(XBField, {label: "转发站点（可选，host:port）", value: v.look_target || "",
+      help: "非本节点客户端的握手会转发到该真实站点，留空则不转发。", onChange: n => set("look_target", n)}),
+    XBCreate(XBCheck, {label: "启用前向纠错（FEC）", checked: v.fec !== false, onChange: n => set("fec", n)}),
+    XBCreate(XBField, {label: "FEC 残余丢包目标（0–1）", type: "number", value: v.fec_target ?? 0.001,
+      help: "越小冗余越高，默认 0.001（99.9% 送达）。", onChange: n => set("fec_target", n === "" ? 0.001 : n)}),
+    XBCreate("p", {className: "text-xs text-muted-foreground"}, "单节点最多 64 个独立密钥用户；支持限速/设备限制暂未适配。客户端需使用 yamabiko 导入 tsubasa:// 订阅。"));
+}
 function XBRealityGenerator({value, onChange}) {
   const reality = value || {}, [busy, setBusy] = H.useState(false);
   const generate = () => XBRun(async () => { setBusy(true); try {
@@ -123,7 +148,8 @@ function XBNodeProtocol({form, serverType, value, onChange}) {
   const profile = form.watch("backend_profile") || "legacy";
   const settings = value || {};
   const isHysteria = ["hysteria", "hysteria2"].includes(serverType);
-  const v2bxType = ["http", "mixed", "masque", "hysteria", "hysteria2", "vless"].includes(serverType);
+  const isTsubasa = serverType === "tsubasa";
+  const v2bxType = ["http", "mixed", "masque", "hysteria", "hysteria2", "vless", "tsubasa"].includes(serverType);
   H.useEffect(() => {if (v2bxType && profile !== "v2bx-extended") form.setValue("backend_profile", "v2bx-extended");}, [serverType, profile, v2bxType]);
   const field = (label, key, extra = {}) => XBCreate(XBField, {key, label, value: settings[key], onChange: v => onChange({...settings, [key]: v}), ...extra});
   const badJson = key => invalid => invalid ? form.setError(key, {type: "validate", message: "JSON 无效"}) : form.clearErrors(key);
@@ -144,7 +170,7 @@ function XBNodeProtocol({form, serverType, value, onChange}) {
         onChange: v => onChange({...settings, alpn: v.split(",")})}),
       XBCreate(XBField, {key: "sni", label: "证书域名", value: settings.tls_settings?.server_name || "",
         onChange: v => onChange({...settings, tls: 1, tls_settings: {...settings.tls_settings, server_name: v}})}));
-  } else if (!isHysteria) {
+  } else if (!isHysteria && !isTsubasa) {
     children.push(XBCreate(o5t, {key: serverType, serverType: serverType === "mixed" ? "http" : (isHysteria ? "hysteria" : serverType), value, onChange}));
   }
   if (serverType === "vless") {
@@ -168,11 +194,12 @@ function XBNodeProtocol({form, serverType, value, onChange}) {
     help: "填写节点证书对应的域名，例如 api-a-m4.ttxxvv.cn。该值会下发到 Hysteria2 的 server_name/tls_settings.server_name。",
     onChange: v => onChange({...settings, tls: {...(settings.tls || {}), server_name: v}})}),
     XBHysteriaEditor({form, value: settings, onChange}));
+  if (isTsubasa) children.push(XBCreate(XBTsubasaEditor, {key: "tsubasa", value: settings, onChange}));
   return XBCreate("div", {className: "space-y-4", "data-native-node-settings": true}, ...children);
 }
 
 function XBInstallProtocols() {
-  for (const [type, label, color] of [["mixed", "Mixed", "#2196F3"], ["masque", "MASQUE", "#7E57C2"]]) {
+  for (const [type, label, color] of [["mixed", "Mixed", "#2196F3"], ["masque", "MASQUE", "#7E57C2"], ["tsubasa", "tsubasa", "#0F766E"]]) {
     rqt.push({type, label}); sqt[type] = color;
     y5t.push({value: type, label, color});
   }

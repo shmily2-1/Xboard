@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Protocols;
+
+use App\Models\Server;
+use App\Support\AbstractProtocol;
+use App\Utils\Helper;
+
+/**
+ * Subscription output for yamabiko (User-Agent "yamabiko") and other clients
+ * that speak the tsubasa:// scheme. Other protocol handlers never list
+ * TYPE_TSUBASA in their allowedProtocols, so the same subscription URL stays
+ * clean for Shadowrocket/Clash users.
+ */
+class Tsubasa extends AbstractProtocol
+{
+    public $flags = ['yamabiko', 'tsubasa'];
+
+    public $allowedProtocols = [
+        Server::TYPE_TSUBASA,
+    ];
+
+    public function handle()
+    {
+        $user = $this->user;
+        $uri = self::buildList($this->servers);
+        return response(base64_encode($uri))
+            ->header('content-type', 'text/plain')
+            ->header('subscription-userinfo', "upload={$user['u']}; download={$user['d']}; total={$user['transfer_enable']}; expire={$user['expired_at']}");
+    }
+
+    public static function buildList(array $servers): string
+    {
+        $uri = '';
+        foreach ($servers as $item) {
+            if (($item['type'] ?? '') !== Server::TYPE_TSUBASA) {
+                continue;
+            }
+            $uri .= self::buildTsubasa($item['password'], $item);
+        }
+        return $uri;
+    }
+
+    public static function buildTsubasa($password, $server)
+    {
+        $p = $server['protocol_settings'] ?? [];
+        $name = rawurlencode($server['name']);
+        $addr = Helper::wrapIPv6($server['host']);
+        $port = (int) ($server['port'] ?? $server['server_port']);
+        $query = [];
+        $transport = (string) ($p['transport'] ?? 'udp');
+        if ($transport !== '' && $transport !== 'udp') {
+            $query['transport'] = $transport;
+        }
+        $masquerade = (string) ($p['masquerade'] ?? 'quic');
+        $sni = trim((string) ($p['sni'] ?? ''));
+        if ($masquerade === 'quic' || $masquerade === 'tls') {
+            $query['look'] = $masquerade;
+            if ($sni !== '') {
+                $query['sni'] = $sni;
+            }
+        } elseif ($masquerade === 'obfs-tls') {
+            $query['obfs'] = 'tls';
+        }
+        $qs = $query ? '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986) : '';
+        return 'tsubasa://' . rawurlencode((string) $password) . "@{$addr}:{$port}{$qs}#{$name}\r\n";
+    }
+}

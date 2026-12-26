@@ -132,6 +132,14 @@ class ServerSave extends FormRequest
             'alpn' => 'nullable|string',
             'padding_scheme' => 'nullable|array',
         ],
+        'tsubasa' => [
+            'transport' => 'nullable|string|in:udp,faketcp,auto',
+            'masquerade' => 'nullable|string|in:quic,tls,obfs-tls,none',
+            'sni' => 'nullable|string|max:255',
+            'look_target' => 'nullable|string|max:255',
+            'fec' => 'nullable|boolean',
+            'fec_target' => 'nullable|numeric|gte:0|lt:1',
+        ],
     ];
 
     private function getBaseRules(): array
@@ -213,6 +221,7 @@ class ServerSave extends FormRequest
                 $rules,
                 $this->buildTlsObjectRules(includeRoot: true),
             ),
+            'tsubasa' => $rules,
             default => $rules,
         };
     }

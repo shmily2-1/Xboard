@@ -61,8 +61,8 @@ class NodeConfig
 
     public static function build(Server $node): array
     {
-        if (!in_array($node->type, ['http', 'mixed', 'masque', 'vless', 'hysteria'], true)) {
-            self::fail('扩展配置目前适用于 HTTP、Mixed、MASQUE、VLESS、Hysteria2');
+        if (!in_array($node->type, ['http', 'mixed', 'masque', 'vless', 'hysteria', 'tsubasa'], true)) {
+            self::fail('扩展配置目前适用于 HTTP、Mixed、MASQUE、VLESS、Hysteria2、tsubasa');
         }
         $p = $node->protocol_settings;
         if ((float) $node->rate < 0 || (float) $node->rate > 1000) {
@@ -165,6 +165,9 @@ class NodeConfig
                 'udp_idle_timeout' => (int) ($p['udp_idle_timeout'] ?? 60),
                 'masquerade' => $p['masquerade'] ?? null,
             ];
+        }
+        if ($node->type === 'tsubasa') {
+            $out += \App\Support\TsubasaConfig::build($node);
         }
         if ($node->route_ids) {
             $out['routes'] = \App\Services\ServerService::getRoutes($node->route_ids);

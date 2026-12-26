@@ -421,6 +421,12 @@ class ServerService
                 'transport' => data_get($protocolSettings, 'transport', 'TCP'),
                 'traffic_pattern' => $protocolSettings['traffic_pattern'],
             ],
+            'tsubasa' => [
+                ...$baseConfig,
+                'host' => $host,
+                'server_port' => (int) $serverPort,
+                ...\App\Support\TsubasaConfig::build($node),
+            ],
             default => [],
         };
 
