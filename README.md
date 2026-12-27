@@ -25,7 +25,8 @@
 - React/Shadcn 风格管理端，包含 V2bX 节点管理和 Cap 配置入口。
 - Xboard 用户前端主题 `theme/Xboard`。
 - 8090 独立用户中心主题 `sites/user.dorocloud.net`，主题名为 `doro-notes`。
-- VLESS、VMess、Trojan、Shadowsocks、Hysteria/Hysteria2 等订阅及节点配置。
+- VLESS、VMess、Trojan、Shadowsocks、Hysteria/Hysteria2、tsubasa 等订阅及节点配置。
+- tsubasa 313.05 节点适配：节点表单与 UniProxy 配置校验、`tsubasa://` 订阅输出（`transport=auto` 映射 `faketcp-auto`，`look=quic/tls` 附带 `hello=browser`）、`quic + faketcp` 无效组合拦截；普通 Shadowrocket/Clash 订阅自动过滤该类型，yamabiko/tsubasa 客户端按 UA 获取节点。
 - Hysteria2 `tls.server_name`、Shadowrocket `sni`/`peer`、REALITY 参数、端口跳跃 `ports`/`hop_interval` 适配。
 - Cap 本机自建验证码：浏览器端 WASM 挑战、后端代理、一次性 token 校验和 8090 同源映射。
 - V2bX 节点握手、配置拉取、用户同步、流量/在线状态上报、服务和凭据管理。
