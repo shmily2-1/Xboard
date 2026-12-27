@@ -70,6 +70,7 @@ $expect($extended['sni'] === 'www.example.test', 'extended sni missing');
 // Invalid settings must be rejected, never silently stored.
 $rejects = [
     [['masquerade' => 'tls', 'transport' => 'udp'], 'tls look without faketcp'],
+    [['masquerade' => 'quic', 'transport' => 'faketcp'], 'quic look with faketcp'],
     [['masquerade' => 'quic', 'sni' => ''], 'quic look without sni'],
     [['transport' => 'tcp'], 'unknown transport'],
     [['masquerade' => 'bogus'], 'unknown masquerade'],
@@ -100,10 +101,11 @@ try {
 
 // Subscription output: real protocol class, same fields the panel stored.
 $cases = [
-    [['transport' => 'udp', 'masquerade' => 'quic'], ['look' => 'quic', 'sni' => 'www.example.test'], 'udp quic'],
-    [['transport' => 'faketcp', 'masquerade' => 'tls'], ['look' => 'tls', 'sni' => 'www.example.test', 'transport' => 'faketcp'], 'faketcp tls'],
+    [['transport' => 'udp', 'masquerade' => 'quic'], ['look' => 'quic', 'sni' => 'www.example.test', 'hello' => 'browser'], 'udp quic'],
+    [['transport' => 'faketcp', 'masquerade' => 'tls'], ['look' => 'tls', 'sni' => 'www.example.test', 'transport' => 'faketcp', 'hello' => 'browser'], 'faketcp tls'],
     [['transport' => 'udp', 'masquerade' => 'obfs-tls', 'sni' => ''], ['obfs' => 'tls'], 'obfs-tls'],
-    [['transport' => 'auto', 'masquerade' => 'none', 'sni' => ''], ['transport' => 'auto'], 'auto none'],
+    [['transport' => 'auto', 'masquerade' => 'none', 'sni' => ''], ['transport' => 'faketcp-auto'], 'auto none'],
+    [['transport' => 'auto', 'masquerade' => 'quic'], ['transport' => 'faketcp-auto', 'look' => 'quic', 'sni' => 'www.example.test', 'hello' => 'browser'], 'auto quic'],
 ];
 foreach ($cases as [$settings, $expectedQuery, $label]) {
     $node = $makeNode('legacy', $settings);

@@ -49,8 +49,12 @@ class Tsubasa extends AbstractProtocol
         $port = (int) ($server['port'] ?? $server['server_port']);
         $query = [];
         $transport = (string) ($p['transport'] ?? 'udp');
-        if ($transport !== '' && $transport !== 'udp') {
-            $query['transport'] = $transport;
+        // tsubasa 313.05 share links spell the server-side "auto" as
+        // "faketcp-auto". The server accepts auto, while subscribe.ParseURI
+        // only accepts faketcp-auto on the client side.
+        $clientTransport = $transport === 'auto' ? 'faketcp-auto' : $transport;
+        if ($clientTransport !== '' && $clientTransport !== 'udp') {
+            $query['transport'] = $clientTransport;
         }
         $masquerade = (string) ($p['masquerade'] ?? 'quic');
         $sni = trim((string) ($p['sni'] ?? ''));
@@ -59,6 +63,10 @@ class Tsubasa extends AbstractProtocol
             if ($sni !== '') {
                 $query['sni'] = $sni;
             }
+            // V2bX tsubasa 313.05 servers understand the browser-shaped
+            // one-round-trip hello. yamabiko 313.05 also self-learns this
+            // capability from the server handshake if this hint is absent.
+            $query['hello'] = 'browser';
         } elseif ($masquerade === 'obfs-tls') {
             $query['obfs'] = 'tls';
         }

@@ -109,16 +109,28 @@ function XBTsubasaEditor({value, onChange}) {
   const transport = v.transport || "udp";
   const masquerade = v.masquerade || "quic";
   const needSni = masquerade === "quic" || masquerade === "tls";
+  const changeTransport = n => {
+    const next = {...v, transport: n};
+    if (n !== "faketcp" && masquerade === "tls") next.masquerade = "quic";
+    if (n === "faketcp" && masquerade === "quic") next.masquerade = "tls";
+    onChange(next);
+  };
+  const changeMasquerade = n => {
+    const next = {...v, masquerade: n};
+    if (n === "tls" && transport !== "faketcp") next.transport = "faketcp";
+    if (n === "quic" && transport === "faketcp") next.transport = "udp";
+    onChange(next);
+  };
   return XBCreate("div", {className: "space-y-4 rounded-md border bg-muted/20 p-3"},
     XBCreate("strong", null, "tsubasa 传输与伪装"),
     XBCreate("p", {className: "text-xs text-muted-foreground"}, "tsubasa 节点走流模式，不需要 TLS 证书；用户以各自 UUID 作为密码，由节点派生密钥。"),
     XBCreate("div", {className: "grid gap-3 md:grid-cols-2"},
       XBCreate(XBField, {label: "传输方式", value: transport,
         options: [["udp", "UDP"], ["faketcp", "fake-TCP"], ["auto", "auto（UDP + fake-TCP）"]],
-        onChange: n => onChange({...v, transport: n, ...(n !== "faketcp" && masquerade === "tls" ? {masquerade: "quic"} : {})})}),
+        help: "auto 会监听 UDP 与 fake-TCP；订阅中自动转换为 faketcp-auto。", onChange: changeTransport}),
       XBCreate(XBField, {label: "伪装模式", value: masquerade,
         options: [["quic", "QUIC 握手伪装"], ["tls", "TLS 握手伪装（需 fake-TCP）"], ["obfs-tls", "TLS 记录混淆"], ["none", "不伪装"]],
-        onChange: n => set("masquerade", n)})),
+        onChange: changeMasquerade})),
     needSni && XBCreate(XBField, {label: "伪装域名（SNI）", value: v.sni || "",
       help: "QUIC/TLS 握手时请求的域名，例如 www.example.com。", onChange: n => set("sni", n)}),
     XBCreate(XBField, {label: "转发站点（可选，host:port）", value: v.look_target || "",
