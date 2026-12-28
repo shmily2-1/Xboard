@@ -156,6 +156,25 @@ function XBRealityGenerator({value, onChange}) {
     XBCreate("div", {className: "flex items-center justify-between"}, XBCreate("strong", null, "REALITY 密钥"), XBButton("按 Xray 自动生成", generate, {disabled: busy})),
     XBCreate("p", {className: "text-xs text-muted-foreground"}, "生成 X25519、公钥、Short ID 和 MLDSA65 Seed/Verify；域名、Dest 和证书仍需填写。"));
 }
+async function XBValidateNodeSubmit(form) {
+  if (await form.trigger()) return true;
+  const fields = ["name", "host", "port", "server_port", "rate"];
+  const labels = {name: "节点名称", host: "节点主机", port: "订阅端口", server_port: "后端端口", rate: "流量倍率"};
+  const first = fields.find(name => form.getFieldState?.(name)?.invalid);
+  const error = first ? form.getFieldState(first)?.error : null;
+  gE.error(error?.message || (first ? `${labels[first]}填写有误，请检查该字段` : "节点表单校验未通过，请检查标红字段"));
+  if (first) form.setFocus?.(first);
+  return false;
+}
+function XBNodeSubmitPayload(values, type) {
+  const traffic = parseFloat(values.transfer_enable_gb || "0");
+  const transferEnable = traffic > 0 ? Math.round(1024 * traffic * 1024 * 1024) : 0;
+  const {transfer_enable_gb, ...server} = values;
+  if (["http", "mixed", "masque", "hysteria", "hysteria2", "vless", "tsubasa"].includes(type)) {
+    server.backend_profile = "v2bx-extended";
+  }
+  return {...server, type, transfer_enable: transferEnable};
+}
 function XBNodeProtocol({form, serverType, value, onChange}) {
   const profile = form.watch("backend_profile") || "legacy";
   const settings = value || {};

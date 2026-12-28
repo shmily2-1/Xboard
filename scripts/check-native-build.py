@@ -37,6 +37,7 @@ def main():
         assert 'if (!rqt.some(item => item.type === type)) rqt.push({type, label});' in bundle, 'protocol registration must be idempotent'
         assert 'if (!y5t.some(item => item.value === type)) y5t.push({value: type, label, color});' in bundle, 'protocol filter registration must be idempotent'
         assert 'function XBTsubasaEditor({value, onChange})' in bundle, 'tsubasa settings editor missing'
+        assert 'if(!await XBValidateNodeSubmit(x))return;const t=XBNodeSubmitPayload(x.getValues(),l);' in bundle, 'node submit must surface validation failures and build the correct payload'
         assert bundle.count('value:"cap",children:"Cap（本机自建）"') == 1, 'Cap provider missing or duplicated'
         assert bundle.count('Q.jsx(XBCapSettings,{configuration:a?.data?.safe})') == 1, 'Cap settings panel missing or duplicated'
         assert 'o.watch("captcha_enable")&&Q.jsxs(Q.Fragment,{children:[Q.jsx($y,{control:o.control,name:"captcha_type",' not in bundle, 'CAPTCHA provider must remain configurable while disabled'

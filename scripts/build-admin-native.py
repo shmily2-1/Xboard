@@ -52,8 +52,9 @@ def main():
                    'x.reset({...i,...o,rate:String(o.rate??"1"),port:String(o.port??""),server_port:String(o.server_port??""),parent_id:String(o.parent_id??"0"),code:o.code??"",transfer_enable_gb:n,protocol_settings:e})')
     text = replace(text, 'className:"flex h-[75vh] min-h-[500px] flex-col",children:',
                    'className:"flex flex-col",style:{height:"min(75vh, calc(90vh - 180px))",minHeight:0},children:')
-    text = replace(text, 'if(!l)return void gE.error(e("form.type.select_error"));const t=x.getValues()',
-                   'if(!l)return void gE.error(e("form.type.select_error"));if(Object.keys(x.formState.errors).length||!await x.trigger())return;const t=x.getValues()')
+    text = replace(text,
+                   'if(!l)return void gE.error(e("form.type.select_error"));const t=x.getValues(),n=parseFloat(t.transfer_enable_gb||"0"),i=n>0?Math.round(1024*n*1024*1024):0,{transfer_enable_gb:r,...s}=t;(await qL({...s,type:l,transfer_enable:i})).data&&(D(),gE.success(e("form.success")),h())',
+                   'if(!l)return void gE.error(e("form.type.select_error"));if(!await XBValidateNodeSubmit(x))return;const t=XBNodeSubmitPayload(x.getValues(),l);(await qL(t)).data&&(D(),gE.success(e("form.success")),h())')
     text = replace(text, 'Q.jsx(R3t,{machineId:e.id,open:t,t:i})',
                    'Q.jsx(XBMachineInstall,{machineId:e.id,open:t,t:i})')
     # Preserve the original editor for non-managed nodes, including newly created nodes.
