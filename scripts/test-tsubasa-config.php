@@ -71,7 +71,6 @@ $expect($extended['sni'] === 'www.example.test', 'extended sni missing');
 $rejects = [
     [['masquerade' => 'tls', 'transport' => 'udp'], 'tls look without faketcp'],
     [['masquerade' => 'quic', 'transport' => 'faketcp'], 'quic look with faketcp'],
-    [['masquerade' => 'quic', 'sni' => ''], 'quic look without sni'],
     [['transport' => 'tcp'], 'unknown transport'],
     [['masquerade' => 'bogus'], 'unknown masquerade'],
     [['fec_target' => 1.0], 'fec_target at 1'],
@@ -87,9 +86,11 @@ foreach ($rejects as [$settings, $label]) {
         }
     }
 }
-// TLS look with fake-TCP and SNI is valid; obfs-tls / none need no SNI.
+// TLS look with fake-TCP is valid; quic/tls may omit SNI for client auto-selection.
 $tls = ServerService::buildNodeConfig($makeNode('legacy', ['transport' => 'faketcp', 'masquerade' => 'tls']));
 $expect($tls['masquerade'] === 'tls' && $tls['transport'] === 'faketcp', 'tls+faketcp rejected');
+ServerService::buildNodeConfig($makeNode('legacy', ['transport' => 'faketcp', 'masquerade' => 'tls', 'sni' => '']));
+ServerService::buildNodeConfig($makeNode('legacy', ['masquerade' => 'quic', 'sni' => '']));
 ServerService::buildNodeConfig($makeNode('legacy', ['masquerade' => 'obfs-tls', 'sni' => '']));
 ServerService::buildNodeConfig($makeNode('legacy', ['masquerade' => 'none', 'sni' => '']));
 try {
@@ -102,6 +103,7 @@ try {
 // Subscription output: real protocol class, same fields the panel stored.
 $cases = [
     [['transport' => 'udp', 'masquerade' => 'quic'], ['look' => 'quic', 'sni' => 'www.example.test', 'hello' => 'browser'], 'udp quic'],
+    [['transport' => 'udp', 'masquerade' => 'quic', 'sni' => ''], ['look' => 'quic', 'hello' => 'browser'], 'quic auto site'],
     [['transport' => 'faketcp', 'masquerade' => 'tls'], ['look' => 'tls', 'sni' => 'www.example.test', 'transport' => 'faketcp', 'hello' => 'browser'], 'faketcp tls'],
     [['transport' => 'udp', 'masquerade' => 'obfs-tls', 'sni' => ''], ['obfs' => 'tls'], 'obfs-tls'],
     [['transport' => 'auto', 'masquerade' => 'none', 'sni' => ''], ['transport' => 'faketcp-auto'], 'auto none'],

@@ -36,9 +36,6 @@ class TsubasaConfig
         if ($masquerade === 'quic' && $transport === 'faketcp') {
             self::fail('tsubasa 的 quic 伪装不能搭配 faketcp，请改用 tls 伪装或 udp/auto 传输');
         }
-        if (in_array($masquerade, ['quic', 'tls'], true) && $sni === '') {
-            self::fail('tsubasa 的 ' . $masquerade . ' 伪装需要填写 SNI 域名');
-        }
         if ($lookTarget !== '' && !preg_match('/^[^\s:]+:\d{1,5}$/', $lookTarget)) {
             self::fail('tsubasa 的转发站点须为 host:port');
         }
