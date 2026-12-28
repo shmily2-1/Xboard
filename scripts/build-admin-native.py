@@ -37,6 +37,11 @@ def main():
     if hashlib.sha256(original).hexdigest() != expected:
         raise SystemExit('Original admin bundle SHA256 does not match the reviewed version')
     text = original.decode('utf-8')
+    # The pinned upstream protocol picker predates the locally supported tsubasa type.
+    # Add it to the picker and color map so create/edit forms can reach XBNodeProtocol.
+    text = replace(text, '{type:"anytls",label:"AnyTLS"}],sqt={',
+                   '{type:"anytls",label:"AnyTLS"},{type:"tsubasa",label:"tsubasa"}],sqt={')
+    text = replace(text, 'anytls:"#7E57C2"};', 'anytls:"#7E57C2",tsubasa:"#0F766E"};')
     text = replace(text, 'protocol_settings:fy(hy()).default({}).nullable(),listen_address:',
                    'backend_profile:cy().optional().default("legacy"),protocol_settings:fy(hy()).default({}).nullable(),listen_address:')
     text = replace(text, 'protocol_settings:{},listen_address:"",machine_id:null,enabled:null}),[]),',
