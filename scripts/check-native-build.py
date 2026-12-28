@@ -34,6 +34,8 @@ def main():
         bundle = (admin / 'assets/index-v2bx-native.js').read_text(encoding='utf-8')
         assert bundle.count('{type:"tsubasa",label:"tsubasa"}') == 1, 'tsubasa must be selectable in the node editor'
         assert bundle.count('tsubasa:"#0F766E"') == 1, 'tsubasa type color missing'
+        assert 'if (!rqt.some(item => item.type === type)) rqt.push({type, label});' in bundle, 'protocol registration must be idempotent'
+        assert 'if (!y5t.some(item => item.value === type)) y5t.push({value: type, label, color});' in bundle, 'protocol filter registration must be idempotent'
         assert 'function XBTsubasaEditor({value, onChange})' in bundle, 'tsubasa settings editor missing'
         assert bundle.count('value:"cap",children:"Cap（本机自建）"') == 1, 'Cap provider missing or duplicated'
         assert bundle.count('Q.jsx(XBCapSettings,{configuration:a?.data?.safe})') == 1, 'Cap settings panel missing or duplicated'

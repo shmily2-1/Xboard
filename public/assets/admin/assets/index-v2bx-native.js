@@ -331,8 +331,11 @@ function XBNodeProtocol({form, serverType, value, onChange}) {
 
 function XBInstallProtocols() {
   for (const [type, label, color] of [["mixed", "Mixed", "#2196F3"], ["masque", "MASQUE", "#7E57C2"], ["tsubasa", "tsubasa", "#0F766E"]]) {
-    rqt.push({type, label}); sqt[type] = color;
-    y5t.push({value: type, label, color});
+    // The native bundle may already contain a protocol registration. Keep the
+    // installer safe when the admin module is evaluated more than once.
+    if (!rqt.some(item => item.type === type)) rqt.push({type, label});
+    sqt[type] = color;
+    if (!y5t.some(item => item.value === type)) y5t.push({value: type, label, color});
   }
   s5t.mixed = {...s5t.http};
   s5t.masque = {schema: fy(hy()).default({address: [], mtu: 1500, path: "/", alpn: ["h3"], tls: 1}), component: X4t};
