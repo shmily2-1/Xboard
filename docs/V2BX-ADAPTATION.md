@@ -6,7 +6,7 @@
 
 - 节点类型新增 `tsubasa`：表单提供传输（udp/faketcp/auto）、伪装（quic/tls/obfs-tls/none）、SNI、转发站点、FEC 与残余目标；不需要 TLS 证书，也没有证书域名/限速/设备数设置。
 - 订阅输出：UA 含 `yamabiko`/`tsubasa` 时返回 base64 的 `tsubasa://` 列表（密码=用户 UUID）；其他客户端协议类的 `allowedProtocols` 不含 `tsubasa`，订阅自动过滤。用户需使用 yamabiko 客户端（`shmily2-1/yamabiko`，Windows/Linux；iOS 试验；Android 暂无）；免管理员代理模式使用 fork `109893c` 起（合并上游 313.05）的 `socks-listen`，支持订阅 `nodes`。
-- 节点后端：V2bX `Core: tsubasa`，最多 64 用户/节点；流量按线上字节（含 FEC）计量。
+- 节点后端：V2bX `Core: tsubasa`，不再设置固定用户数上限，实际并发受服务器资源限制；流量按线上字节（含 FEC）计量。
 - 2026-12-28 上游 `v313.05` / V2bX `.31` 适配：`transport=auto` 的订阅值改为上游 `subscribe.ParseURI` 接受的 `faketcp-auto`；`look=quic/tls` 自动附带 `hello=browser`；后台与后端拒绝 `quic + faketcp`、`tls + udp/auto` 的无效组合。更新面板后需重新构建原生管理端产物并清理缓存。
 
 ### Hysteria2 连接修复（2026-11-17）

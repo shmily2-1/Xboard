@@ -257,7 +257,7 @@ function XBTsubasaEditor({value, onChange}) {
     XBCreate(XBCheck, {label: "启用前向纠错（FEC）", checked: v.fec !== false, onChange: n => set("fec", n)}),
     XBCreate(XBField, {label: "FEC 残余丢包目标（0–1）", type: "number", value: v.fec_target ?? 0.001,
       help: "越小冗余越高，默认 0.001（99.9% 送达）。", onChange: n => set("fec_target", n === "" ? 0.001 : n)}),
-    XBCreate("p", {className: "text-xs text-muted-foreground"}, "单节点最多 64 个独立密钥用户；支持限速/设备限制暂未适配。客户端需使用 yamabiko 导入 tsubasa:// 订阅。"));
+    XBCreate("p", {className: "text-xs text-muted-foreground"}, "节点不再设置固定用户数上限，实际并发受服务器资源限制；限速/设备限制暂未适配。客户端需使用 yamabiko 导入 tsubasa:// 订阅。"));
 }
 function XBRealityGenerator({value, onChange}) {
   const reality = value || {}, [busy, setBusy] = H.useState(false);
