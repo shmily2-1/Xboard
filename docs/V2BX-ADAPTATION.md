@@ -1,6 +1,6 @@
 # 原 Xboard 页面内的 V2bX 适配
 
-本扩展基于 Xboard `d826a3b32f73bde24acce2a3ab033c6538ce121d`，配套 V2bX 使用 `v0.1.0-core-upgrade.32` 及以上；SNI 留空自动选点需要 V2bX 313.33 适配版与 yamabiko 313.33+。原节点、用户、套餐、支付与后台资源继续保留。没有新增 Composer 或 npm 依赖。
+本扩展基于 Xboard `d826a3b32f73bde24acce2a3ab033c6538ce121d`，配套 V2bX 使用 `v0.1.0-core-upgrade.33` 及以上；SNI 留空自动选点需要 V2bX 313.33 适配版与 yamabiko 313.33+。原节点、用户、套餐、支付与后台资源继续保留。没有新增 Composer 或 npm 依赖。
 
 ### tsubasa 高丢包线路节点（2026-12-26）
 
