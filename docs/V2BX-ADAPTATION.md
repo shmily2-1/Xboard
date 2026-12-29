@@ -1,17 +1,18 @@
 # 原 Xboard 页面内的 V2bX 适配
 
-本扩展基于 Xboard `d826a3b32f73bde24acce2a3ab033c6538ce121d`，配套 V2bX 使用 `v0.1.0-core-upgrade.36` 及以上；SNI 留空自动选点需要 V2bX 313.33 适配版与 yamabiko 313.33+。原节点、用户、套餐、支付与后台资源继续保留。没有新增 Composer 或 npm 依赖。
+本扩展基于 Xboard `d826a3b32f73bde24acce2a3ab033c6538ce121d`，配套 V2bX 使用 `v0.1.0-core-upgrade.37` 及以上；SNI 留空自动选点需要 V2bX 313.33 适配版与 yamabiko 313.33+。原节点、用户、套餐、支付与后台资源继续保留。没有新增 Composer 或 npm 依赖。
 
 ### tsubasa 高丢包线路节点（2026-12-26）
 
 - 节点类型新增 `tsubasa`：表单提供传输（udp/faketcp/auto）、伪装（quic/tls/obfs-tls/none）、SNI（可留空自动选择）、转发站点、FEC 与残余目标；不需要 TLS 证书，也没有证书域名/限速/设备数设置。
-- 订阅输出：UA 含 `yamabiko`/`tsubasa` 时返回 base64 的 `tsubasa://` 列表（密码=用户 UUID）；其他客户端协议类的 `allowedProtocols` 不含 `tsubasa`，订阅自动过滤。用户需使用 yamabiko 客户端（`shmily2-1/yamabiko`，Windows/Linux；iOS 试验；Android 暂无）；免管理员代理模式使用 fork `178c39d` 起（合并上游 313.43）的 `socks-listen`，支持订阅 `nodes`。
+- 订阅输出：UA 含 `yamabiko`/`tsubasa` 时返回 base64 的 `tsubasa://` 列表（密码=用户 UUID）；其他客户端协议类的 `allowedProtocols` 不含 `tsubasa`，订阅自动过滤。用户需使用 yamabiko 客户端（`shmily2-1/yamabiko`，Windows/Linux；iOS 试验；Android 暂无）；免管理员代理模式使用 fork `802cee6`（合并上游 313.71）的 `socks-listen`，支持订阅 `nodes`。
 - 节点后端：V2bX `Core: tsubasa`，不再设置固定用户数上限，实际并发受服务器资源限制；流量按线上字节（含 FEC）计量。
 - 2026-12-28 上游 `v313.05` / V2bX `.31` 适配：`transport=auto` 的订阅值改为上游 `subscribe.ParseURI` 接受的 `faketcp-auto`；`look=quic/tls` 自动附带 `hello=browser`；后台与后端拒绝 `quic + faketcp`、`tls + udp/auto` 的无效组合。更新面板后需重新构建原生管理端产物并清理缓存。
 - 2026-12-28 上游 `v313.33` 适配：`look=quic/tls` 允许省略 `sni`，订阅不输出 `sni` 字段，由 yamabiko 313.33 自动从内置站点选择并在站点名被阻断时切换；管理端 SNI 提示同步更新。
 - 2026-12-28 上游 `v313.43` 适配：订阅与节点配置契约不变，兼容 V2bX `v1.313.43` 与 yamabiko 313.43；客户端连接/流层优化在节点与客户端内核中生效。
 - 2026-12-29 新节点默认传输改为 `auto`（同时监听 UDP 与 fake-TCP）；当 VPS 上游/NAT 丢弃入站 UDP 时，订阅输出的 `faketcp-auto` 可让 yamabiko 自动回退到 TCP fake-TCP，无需降低节点可用性。已有节点仍可在后台手动切换传输方式。
 - 2026-12-29 按方案 A 接入 tsubasa 原生端口范围：节点“订阅端口”可填单端口或连续范围（最多 64 个连续端口，例如 `20000-20063`，不支持逗号列表）；“后端端口”须为范围首端口。节点 API 下发 `ports`，订阅链接使用入口端口，完整端口池由服务端握手告知 yamabiko；无需 `hop_interval`。V2bX `.36` 直接监听 `HOST:FIRST-LAST`，UDP/fake-TCP/auto 均支持。
+- 2026-12-30 上游 `v313.71` 适配：节点 API 与订阅契约不变，V2bX `.37` 升级 tsubasa 313.71 并包含服务端安全修复；订阅入口端口固定使用 `server_port`（`8b239dc`），避免范围节点随机端口导致旧节点入口不稳定；yamabiko fork 同步 313.71（`802cee6`）。
 
 ### Hysteria2 连接修复（2026-11-17）
 
