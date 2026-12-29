@@ -160,8 +160,11 @@ foreach ($cases as [$settings, $expectedQuery, $label]) {
 }
 $rangeItem = $makeNode('legacy', ['transport' => 'auto', 'masquerade' => 'quic'], '20000-20063', 20000)->toArray();
 $rangeItem['password'] = '11111111-2222-3333-4444-555555555555';
+// Match getAvailableServers(): it randomizes `port` but preserves server_port.
+$rangeItem['port'] = 20041;
+$rangeItem['ports'] = '20000-20063';
 $rangeParts = parse_url(trim(Tsubasa::buildList([$rangeItem])));
-$expect(($rangeParts['port'] ?? 0) === 20000, 'range subscription must use the first port');
+$expect(($rangeParts['port'] ?? 0) === 20000, 'range subscription must use stable server_port, not randomized port');
 parse_str($rangeParts['query'] ?? '', $rangeQuery);
 ksort($rangeQuery);
 $expectedRangeQuery = ['transport' => 'faketcp-auto', 'look' => 'quic', 'sni' => 'www.example.test', 'hello' => 'browser'];

@@ -46,7 +46,10 @@ class Tsubasa extends AbstractProtocol
         $p = $server['protocol_settings'] ?? [];
         $name = rawurlencode($server['name']);
         $addr = Helper::wrapIPv6($server['host']);
-        $portValue = trim((string) ($server['port'] ?? $server['server_port']));
+        // getAvailableServers() randomizes `port` for a range. Tsubasa
+        // learns the full pool from the server handshake, so always use the
+        // stable listener port as the entry point (older nodes may only bind it).
+        $portValue = trim((string) ($server['server_port'] ?? $server['port'] ?? ''));
         $port = (int) explode('-', $portValue, 2)[0];
         $query = [];
         $transport = (string) ($p['transport'] ?? 'auto');
