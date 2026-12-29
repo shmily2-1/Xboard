@@ -46,7 +46,8 @@ class Tsubasa extends AbstractProtocol
         $p = $server['protocol_settings'] ?? [];
         $name = rawurlencode($server['name']);
         $addr = Helper::wrapIPv6($server['host']);
-        $port = (int) ($server['port'] ?? $server['server_port']);
+        $portValue = trim((string) ($server['port'] ?? $server['server_port']));
+        $port = (int) explode('-', $portValue, 2)[0];
         $query = [];
         $transport = (string) ($p['transport'] ?? 'auto');
         // tsubasa 313.05 share links spell the server-side "auto" as

@@ -283,9 +283,38 @@ class ServerSave extends FormRequest
                 $validator->errors()->add('backend_profile', '请选择 V2bX 扩展后端');
                 return;
             }
+            if ($this->input('type') === Server::TYPE_TSUBASA) {
+                $ports = null;
+                $listener = null;
+                try {
+                    $ports = \App\Support\TsubasaConfig::ports($this->input('port'));
+                } catch (\InvalidArgumentException $exception) {
+                    $validator->errors()->add('port', $exception->getMessage());
+                }
+                try {
+                    $listener = \App\Support\TsubasaConfig::listenerPort($this->input('server_port'));
+                } catch (\InvalidArgumentException $exception) {
+                    $validator->errors()->add('server_port', $exception->getMessage());
+                }
+                if ($ports !== null && $listener !== null
+                    && \App\Support\TsubasaConfig::firstPort($ports) !== $listener) {
+                    $validator->errors()->add('port', 'tsubasa 端口范围的首端口必须与后端端口一致');
+                }
+            }
             if ($profile === 'v2bx-extended' && $validator->errors()->isEmpty()) {
                 try {
                     \App\Services\V2bX\NodeConfig::build(new Server($this->all()));
+                } catch (\Illuminate\Validation\ValidationException $e) {
+                    foreach ($e->errors() as $key => $messages) {
+                        foreach ($messages as $message) { $validator->errors()->add($key, $message); }
+                    }
+                }
+            }
+            if ($this->input('type') === Server::TYPE_TSUBASA
+                && $profile !== 'v2bx-extended'
+                && $validator->errors()->isEmpty()) {
+                try {
+                    \App\Support\TsubasaConfig::build(new Server($this->all()));
                 } catch (\Illuminate\Validation\ValidationException $e) {
                     foreach ($e->errors() as $key => $messages) {
                         foreach ($messages as $message) { $validator->errors()->add($key, $message); }

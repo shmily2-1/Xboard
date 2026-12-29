@@ -28,10 +28,10 @@ $expect = static function (bool $condition, string $message) use (&$checks): voi
     $checks++;
 };
 
-$makeNode = static function (string $profile, array $settings = [], string $port = '15300'): Server {
+$makeNode = static function (string $profile, array $settings = [], string $port = '15300', int $serverPort = 15300): Server {
     return (new Server())->forceFill([
         'type' => Server::TYPE_TSUBASA, 'backend_profile' => $profile, 'name' => 'Local Tsubasa',
-        'host' => '127.0.0.1', 'port' => $port, 'server_port' => 15300, 'rate' => 1,
+        'host' => '127.0.0.1', 'port' => $port, 'server_port' => $serverPort, 'rate' => 1,
         'route_ids' => [],
         'protocol_settings' => array_replace([
             'transport' => 'udp', 'masquerade' => 'quic', 'sni' => 'www.example.test',
@@ -59,6 +59,7 @@ foreach (['legacy', 'v2bx-extended'] as $profile) {
     $config = ServerService::buildNodeConfig($makeNode($profile));
     $expect($config['protocol'] === 'tsubasa', "$profile protocol mismatch");
     $expect($config['server_port'] === 15300 && $config['host'] === '127.0.0.1', "$profile endpoint mismatch");
+    $expect($config['ports'] === null, "$profile single-port config has range");
     $expect($config['transport'] === 'udp' && $config['masquerade'] === 'quic', "$profile transport mismatch");
     $expect($config['sni'] === 'www.example.test' && $config['fec'] === true, "$profile sni/fec mismatch");
     $expect(abs($config['fec_target'] - 0.001) < 1e-12, "$profile fec_target mismatch");
@@ -66,6 +67,36 @@ foreach (['legacy', 'v2bx-extended'] as $profile) {
 $extended = NodeConfig::build($makeNode('v2bx-extended'));
 $expect($extended['traffic_batch'] === true && $extended['v2bx_contract'] === 1, 'extended contract fields missing');
 $expect($extended['sni'] === 'www.example.test', 'extended sni missing');
+$expect($extended['ports'] === null, 'extended single-port config has range');
+
+// Native tsubasa port range: contiguous up to 64 ports, starting at server_port.
+foreach (['legacy', 'v2bx-extended'] as $profile) {
+    $rangeConfig = ServerService::buildNodeConfig(
+        $makeNode($profile, ['transport' => 'auto'], '20000-20063', 20000)
+    );
+    $expect($rangeConfig['server_port'] === 20000 && $rangeConfig['ports'] === '20000-20063',
+        "$profile port range contract mismatch");
+}
+$expect(\App\Support\TsubasaConfig::ports('15300') === null, 'single port parse mismatch');
+$expect(\App\Support\TsubasaConfig::ports('20000-20063') === '20000-20063', 'range parse mismatch');
+$expect(\App\Support\TsubasaConfig::listenerPort('20000') === 20000, 'listener parse mismatch');
+
+$invalidPortCases = [
+    ['20000-20064', 20000, 'more than 64 ports'],
+    ['20010-20000', 20010, 'reversed range'],
+    ['20000-20003,20005', 20000, 'comma list'],
+    ['20001-20003', 20000, 'range start mismatch'],
+];
+foreach ($invalidPortCases as [$port, $serverPort, $label]) {
+    foreach (['legacy', 'v2bx-extended'] as $profile) {
+        try {
+            ServerService::buildNodeConfig($makeNode($profile, [], $port, $serverPort));
+            throw new RuntimeException("accepted invalid port case: $label ($profile)");
+        } catch (ValidationException $e) {
+            $expect(isset($e->errors()['protocol_settings']), "missing port validation message: $label");
+        }
+    }
+}
 
 // Invalid settings must be rejected, never silently stored.
 $rejects = [
@@ -127,6 +158,17 @@ foreach ($cases as [$settings, $expectedQuery, $label]) {
     // yamabiko accepts base64-wrapped lists; prove the body survives wrapping.
     $expect(base64_decode(base64_encode($list)) === $list, "$label base64 round trip");
 }
+$rangeItem = $makeNode('legacy', ['transport' => 'auto', 'masquerade' => 'quic'], '20000-20063', 20000)->toArray();
+$rangeItem['password'] = '11111111-2222-3333-4444-555555555555';
+$rangeParts = parse_url(trim(Tsubasa::buildList([$rangeItem])));
+$expect(($rangeParts['port'] ?? 0) === 20000, 'range subscription must use the first port');
+parse_str($rangeParts['query'] ?? '', $rangeQuery);
+ksort($rangeQuery);
+$expectedRangeQuery = ['transport' => 'faketcp-auto', 'look' => 'quic', 'sni' => 'www.example.test', 'hello' => 'browser'];
+ksort($expectedRangeQuery);
+$expect($rangeQuery === $expectedRangeQuery, 'range subscription query changed: ' . json_encode($rangeQuery));
+$expect(!isset($rangeQuery['ports']) && !isset($rangeQuery['mport']), 'range must be learned from server handshake');
+
 $foreign = $makeNode('legacy')->toArray();
 $foreign['type'] = 'vless';
 $foreign['password'] = 'secret';

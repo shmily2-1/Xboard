@@ -243,6 +243,7 @@ function XBTsubasaEditor({value, onChange}) {
   return XBCreate("div", {className: "space-y-4 rounded-md border bg-muted/20 p-3"},
     XBCreate("strong", null, "tsubasa 传输与伪装"),
     XBCreate("p", {className: "text-xs text-muted-foreground"}, "tsubasa 节点走流模式，不需要 TLS 证书；用户以各自 UUID 作为密码，由节点派生密钥。"),
+    XBCreate("p", {className: "text-xs text-muted-foreground"}, "端口范围：在节点“订阅端口”填写单端口或连续范围（如 20000-20063，最多 64 个连续端口，不支持逗号列表）；“后端端口”填写范围首端口（单端口时两者一致）。范围由服务端握手自动告知 yamabiko，无需 hop_interval。"),
     XBCreate("div", {className: "grid gap-3 md:grid-cols-2"},
       XBCreate(XBField, {label: "传输方式", value: transport,
         options: [["udp", "UDP"], ["faketcp", "fake-TCP"], ["auto", "auto（UDP + fake-TCP）"]],

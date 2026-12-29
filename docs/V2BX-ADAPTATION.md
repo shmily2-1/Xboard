@@ -1,6 +1,6 @@
 # 原 Xboard 页面内的 V2bX 适配
 
-本扩展基于 Xboard `d826a3b32f73bde24acce2a3ab033c6538ce121d`，配套 V2bX 使用 `v0.1.0-core-upgrade.35` 及以上；SNI 留空自动选点需要 V2bX 313.33 适配版与 yamabiko 313.33+。原节点、用户、套餐、支付与后台资源继续保留。没有新增 Composer 或 npm 依赖。
+本扩展基于 Xboard `d826a3b32f73bde24acce2a3ab033c6538ce121d`，配套 V2bX 使用 `v0.1.0-core-upgrade.36` 及以上；SNI 留空自动选点需要 V2bX 313.33 适配版与 yamabiko 313.33+。原节点、用户、套餐、支付与后台资源继续保留。没有新增 Composer 或 npm 依赖。
 
 ### tsubasa 高丢包线路节点（2026-12-26）
 
@@ -11,6 +11,7 @@
 - 2026-12-28 上游 `v313.33` 适配：`look=quic/tls` 允许省略 `sni`，订阅不输出 `sni` 字段，由 yamabiko 313.33 自动从内置站点选择并在站点名被阻断时切换；管理端 SNI 提示同步更新。
 - 2026-12-28 上游 `v313.43` 适配：订阅与节点配置契约不变，兼容 V2bX `v1.313.43` 与 yamabiko 313.43；客户端连接/流层优化在节点与客户端内核中生效。
 - 2026-12-29 新节点默认传输改为 `auto`（同时监听 UDP 与 fake-TCP）；当 VPS 上游/NAT 丢弃入站 UDP 时，订阅输出的 `faketcp-auto` 可让 yamabiko 自动回退到 TCP fake-TCP，无需降低节点可用性。已有节点仍可在后台手动切换传输方式。
+- 2026-12-29 按方案 A 接入 tsubasa 原生端口范围：节点“订阅端口”可填单端口或连续范围（最多 64 个连续端口，例如 `20000-20063`，不支持逗号列表）；“后端端口”须为范围首端口。节点 API 下发 `ports`，订阅链接使用入口端口，完整端口池由服务端握手告知 yamabiko；无需 `hop_interval`。V2bX `.36` 直接监听 `HOST:FIRST-LAST`，UDP/fake-TCP/auto 均支持。
 
 ### Hysteria2 连接修复（2026-11-17）
 
