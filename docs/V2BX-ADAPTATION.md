@@ -10,6 +10,7 @@
 - 2026-12-28 上游 `v313.05` / V2bX `.31` 适配：`transport=auto` 的订阅值改为上游 `subscribe.ParseURI` 接受的 `faketcp-auto`；`look=quic/tls` 自动附带 `hello=browser`；后台与后端拒绝 `quic + faketcp`、`tls + udp/auto` 的无效组合。更新面板后需重新构建原生管理端产物并清理缓存。
 - 2026-12-28 上游 `v313.33` 适配：`look=quic/tls` 允许省略 `sni`，订阅不输出 `sni` 字段，由 yamabiko 313.33 自动从内置站点选择并在站点名被阻断时切换；管理端 SNI 提示同步更新。
 - 2026-12-28 上游 `v313.43` 适配：订阅与节点配置契约不变，兼容 V2bX `v1.313.43` 与 yamabiko 313.43；客户端连接/流层优化在节点与客户端内核中生效。
+- 2026-12-29 新节点默认传输改为 `auto`（同时监听 UDP 与 fake-TCP）；当 VPS 上游/NAT 丢弃入站 UDP 时，订阅输出的 `faketcp-auto` 可让 yamabiko 自动回退到 TCP fake-TCP，无需降低节点可用性。已有节点仍可在后台手动切换传输方式。
 
 ### Hysteria2 连接修复（2026-11-17）
 

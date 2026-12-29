@@ -17,7 +17,7 @@ class TsubasaConfig
     public static function build(Server $node): array
     {
         $p = $node->protocol_settings ?? [];
-        $transport = (string) ($p['transport'] ?? 'udp');
+        $transport = (string) ($p['transport'] ?? 'auto');
         $masquerade = (string) ($p['masquerade'] ?? 'quic');
         $sni = trim((string) ($p['sni'] ?? ''));
         $lookTarget = trim((string) ($p['look_target'] ?? ''));

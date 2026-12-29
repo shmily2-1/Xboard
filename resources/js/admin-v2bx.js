@@ -106,7 +106,7 @@ function XBHysteriaMasqueradeEditor({value, onChange}) {
 function XBTsubasaEditor({value, onChange}) {
   const v = value || {};
   const set = (key, next) => onChange({...v, [key]: next});
-  const transport = v.transport || "udp";
+  const transport = v.transport || "auto";
   const masquerade = v.masquerade || "quic";
   const needSni = masquerade === "quic" || masquerade === "tls";
   const changeTransport = n => {

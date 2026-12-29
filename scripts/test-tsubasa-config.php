@@ -51,7 +51,7 @@ $expect($makeNode('legacy', ['fec' => false])->protocol_settings['fec'] === fals
 $defaults = (new Server())->forceFill([
     'type' => Server::TYPE_TSUBASA, 'protocol_settings' => [],
 ])->protocol_settings;
-$expect($defaults['transport'] === 'udp' && $defaults['masquerade'] === 'quic'
+$expect($defaults['transport'] === 'auto' && $defaults['masquerade'] === 'quic'
     && $defaults['sni'] === '' && $defaults['fec'] === true
     && abs($defaults['fec_target'] - 0.001) < 1e-12, 'tsubasa defaults changed');
 

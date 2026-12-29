@@ -354,7 +354,7 @@ class Server extends Model
             ...self::MULTIPLEX_CONFIGURATION,
         ],
         self::TYPE_TSUBASA => [
-            'transport' => ['type' => 'string', 'default' => 'udp'],
+            'transport' => ['type' => 'string', 'default' => 'auto'],
             'masquerade' => ['type' => 'string', 'default' => 'quic'],
             'sni' => ['type' => 'string', 'default' => ''],
             'look_target' => ['type' => 'string', 'default' => ''],

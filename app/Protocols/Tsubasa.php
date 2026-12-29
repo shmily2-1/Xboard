@@ -48,7 +48,7 @@ class Tsubasa extends AbstractProtocol
         $addr = Helper::wrapIPv6($server['host']);
         $port = (int) ($server['port'] ?? $server['server_port']);
         $query = [];
-        $transport = (string) ($p['transport'] ?? 'udp');
+        $transport = (string) ($p['transport'] ?? 'auto');
         // tsubasa 313.05 share links spell the server-side "auto" as
         // "faketcp-auto". The server accepts auto, while subscribe.ParseURI
         // only accepts faketcp-auto on the client side.
