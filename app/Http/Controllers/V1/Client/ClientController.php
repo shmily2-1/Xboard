@@ -60,11 +60,18 @@ class ClientController extends Controller
 
         $clientInfo = $this->getClientInfo($request);
 
-        $requestedTypes = $this->parseRequestedTypes($request->input('types'));
-        $filterKeywords = $this->parseFilterKeywords($request->input('filter'));
-
         $protocolClassName = app('protocols.manager')->matchProtocolClassName($clientInfo['flag'])
             ?? General::class;
+        $requestedTypes = $this->parseRequestedTypes($request->input('types'));
+
+        // A client flag selects its protocol handler. For yamabiko/tsubasa,
+        // the handler itself only emits TYPE_TSUBASA; do not let a generic
+        // subscription `types` query parameter silently filter that node out.
+        if ($protocolClassName === \App\Protocols\Tsubasa::class) {
+            $requestedTypes = [Server::TYPE_TSUBASA];
+        }
+
+        $filterKeywords = $this->parseFilterKeywords($request->input('filter'));
 
         $serversFiltered = $this->filterServers(
             servers: $servers,
@@ -72,7 +79,12 @@ class ClientController extends Controller
             filterKeywords: $filterKeywords
         );
 
-        $this->setSubscribeInfoToServers($serversFiltered, $user, count($servers) - count($serversFiltered));
+        // The informational subscription row is a cloned server record.
+        // Tsubasa serializes every tsubasa record as a real share link, so
+        // omit that placeholder to avoid returning a duplicate/fake node.
+        if ($protocolClassName !== \App\Protocols\Tsubasa::class) {
+            $this->setSubscribeInfoToServers($serversFiltered, $user, count($servers) - count($serversFiltered));
+        }
         $serversFiltered = $this->addPrefixToServerName($serversFiltered);
 
         // Instantiate the protocol class with filtered servers and client info

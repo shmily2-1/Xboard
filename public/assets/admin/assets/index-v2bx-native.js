@@ -276,8 +276,12 @@ function XBRealityGenerator({value, onChange}) {
     XBCreate("p", {className: "text-xs text-muted-foreground"}, "生成 X25519、公钥、Short ID 和 MLDSA65 Seed/Verify；域名、Dest 和证书仍需填写。"));
 }
 async function XBValidateNodeSubmit(form) {
-  if (await form.trigger()) return true;
+  // Only validate the always-visible node fields here. The upstream resolver
+  // retains errors from hidden/type-specific controls after switching protocol;
+  // triggering the whole form then blocks a valid new node with a generic error.
+  // Protocol-specific validation is performed by ServerSave on submit.
   const fields = ["name", "host", "port", "server_port", "rate"];
+  if (await form.trigger(fields)) return true;
   const labels = {name: "节点名称", host: "节点主机", port: "订阅端口", server_port: "后端端口", rate: "流量倍率"};
   const first = fields.find(name => form.getFieldState?.(name)?.invalid);
   const error = first ? form.getFieldState(first)?.error : null;
