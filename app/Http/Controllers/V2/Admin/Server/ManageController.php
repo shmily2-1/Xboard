@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Admin\ServerSave;
 use App\Services\V2bX\KeyGenerator;
 use App\Models\Server;
+use App\Models\StatServer;
 use App\Models\ServerGroup;
 use App\Services\ServerService;
 use Illuminate\Http\Request;
@@ -49,10 +50,24 @@ class ManageController extends Controller
     public function getNodes(Request $request)
     {
         $servers = ServerService::getAllServers();
+        $todayStart = strtotime(date('Y-m-d'));
+        $tomorrowStart = strtotime('+1 day', $todayStart);
+        $todayTraffic = StatServer::query()
+            ->selectRaw('server_id, SUM(u) AS today_u, SUM(d) AS today_d')
+            ->where('record_type', 'd')
+            ->where('record_at', '>=', $todayStart)
+            ->where('record_at', '<', $tomorrowStart)
+            ->whereIn('server_id', $servers->modelKeys())
+            ->groupBy('server_id')
+            ->get()
+            ->keyBy('server_id');
         $bindings = $servers->contains(fn ($node) => str_starts_with((string) $node->code, 'cf-xb-'))
             && DB::getSchemaBuilder()->hasTable('cf_domains')
             ? DB::table('cf_domains')->whereNotNull('xboard_server_id')->pluck('id', 'xboard_server_id') : collect();
-        $servers = $servers->map(function ($item) use ($bindings) {
+        $servers = $servers->map(function ($item) use ($bindings, $todayTraffic) {
+            $traffic = $todayTraffic->get($item->id);
+            $item['today_u'] = (int) ($traffic->today_u ?? 0);
+            $item['today_d'] = (int) ($traffic->today_d ?? 0);
             if ($bindings->has($item->id) && $item->code === 'cf-xb-' . $bindings->get($item->id)) {
                 $item['cf_managed'] = true;
             }

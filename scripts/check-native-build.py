@@ -37,6 +37,10 @@ def main():
         assert 'if (!rqt.some(item => item.type === type)) rqt.push({type, label});' in bundle, 'protocol registration must be idempotent'
         assert 'if (!y5t.some(item => item.value === type)) y5t.push({value: type, label, color});' in bundle, 'protocol filter registration must be idempotent'
         assert 'function XBTsubasaEditor({value, onChange})' in bundle, 'tsubasa settings editor missing'
+        node_table = bundle.split('const Z5t=', 1)[1].split('function Y5t(', 1)[0]
+        assert 'title:"今日流量"' in node_table, 'node management traffic column must be labeled as daily usage'
+        assert 'e.original.today_u||0' in node_table and 'e.original.today_d||0' in node_table, 'node management must use daily upload/download aggregates'
+        assert 'e.original.transfer_enable' not in node_table, 'node management daily usage must not compare against lifetime quota'
         assert 'if(!await XBValidateNodeSubmit(x))return;const t=XBNodeSubmitPayload(x.getValues(),l);' in bundle, 'node submit must surface validation failures and build the correct payload'
         assert bundle.count('value:"cap",children:"Cap（本机自建）"') == 1, 'Cap provider missing or duplicated'
         assert bundle.count('Q.jsx(XBCapSettings,{configuration:a?.data?.safe})') == 1, 'Cap settings panel missing or duplicated'

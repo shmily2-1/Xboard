@@ -42,6 +42,13 @@ def main():
     text = replace(text, '{type:"anytls",label:"AnyTLS"}],sqt={',
                    '{type:"anytls",label:"AnyTLS"},{type:"tsubasa",label:"tsubasa"}],sqt={')
     text = replace(text, 'anytls:"#7E57C2"};', 'anytls:"#7E57C2",tsubasa:"#0F766E"};')
+    # Node-management traffic is a daily usage snapshot, not lifetime node totals.
+    text = replace(text,
+                   'title:t("columns.traffic.title"),tooltip:t("columns.traffic.tooltip")',
+                   'title:"今日流量"')
+    text = replace(text,
+                   'cell:({row:e})=>{const n=(e.original.u||0)+(e.original.d||0),i=e.original.transfer_enable??0,r=e.original.banned??!1,s=RS(n),o=RS(i);if(i<=0)return Q.jsx("div",{className:"text-sm text-muted-foreground",children:s});const a=Math.min(n/i*100,100);return Q.jsx(Zot,{delayDuration:100,children:Q.jsxs(Yot,{children:[Q.jsx(Xot,{children:Q.jsxs("div",{className:"flex items-center gap-2",children:[Q.jsx("div",{className:"h-1.5 w-12 rounded-full bg-secondary",children:Q.jsx("div",{className:Im("h-full rounded-full transition-all",r||a>90?"bg-destructive":"bg-primary"),style:{width:`${a}%`}})}),Q.jsx("span",{className:Im("text-xs tabular-nums text-muted-foreground",r&&"text-destructive"),children:s})]})}),Q.jsx(Qot,{side:"bottom",children:Q.jsxs("div",{className:"space-y-1 text-sm",children:[Q.jsxs("p",{children:[t("columns.traffic.used"),": ",s]}),Q.jsxs("p",{children:[t("columns.traffic.total"),": ",o]}),Q.jsxs("p",{children:[t("columns.traffic.percentage"),": ",a.toFixed(1),"%"]})]})})]})})}',
+                   'cell:({row:e})=>{const n=e.original.today_u||0,i=e.original.today_d||0,r=n+i;return Q.jsxs("div",{className:"space-y-0.5 text-xs tabular-nums",children:[Q.jsx("div",{children:"↑ "+RS(n)}),Q.jsx("div",{children:"↓ "+RS(i)}),Q.jsx("div",{className:"font-medium",children:"合计 "+RS(r)})]})}')
     text = replace(text, 'protocol_settings:fy(hy()).default({}).nullable(),listen_address:',
                    'backend_profile:cy().optional().default("legacy"),protocol_settings:fy(hy()).default({}).nullable(),listen_address:')
     text = replace(text, 'protocol_settings:{},listen_address:"",machine_id:null,enabled:null}),[]),',
